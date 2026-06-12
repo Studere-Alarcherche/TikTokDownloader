@@ -14,18 +14,18 @@
 | 04 paper_consumables 插件 | done | 验证烧烤纸规格和标准化价格 |
 | 05 文件导入工作流 | done | 文件路径到 SQLite staging 的完整入口 |
 | 06 字段映射建议 | done | 给 staging headers 生成目标字段建议 |
-| 07 暂存校验 | next | 识别缺字段、空值、解析失败 |
-| 08 canonical 晋升 | pending | 把确认过的 staging 行写入正式事实表 |
+| 07 暂存校验 | done | 识别缺字段、空值、解析失败 |
+| 08 canonical 晋升 | next | 把确认过的 staging 行写入正式事实表 |
 | 09 Dashboard 读取事实库 | pending | HTML/cockpit 显示真实 DB 状态 |
 
 ## 当前 next
 
-节点 07：暂存校验。
+节点 08：canonical 晋升。
 
 目标函数：
 
 ```python
-validate_staging_row(row: dict[str, str], mapping: MappingSuggestion, data_kind: str) -> ValidationResult
+promote_market_rows(conn, source_name: str) -> PromotionResult
 ```
 
-第一版只检查必需字段、空值和未识别字段，不做 AI。
+第一版只支持 market rows，写入最小 product_snapshots，不做 SKU/评论/后台晋升。

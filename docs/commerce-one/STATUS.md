@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`07 暂存校验`
+当前节点：`08 canonical 晋升`
 
-上一节点：`06 字段映射建议`
+上一节点：`07 暂存校验`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 9 passed
+# 13 passed
 ```
 
 ## 已完成
@@ -24,15 +24,16 @@ uv run pytest tests/commerce_one -q
 - file import workflow。
 - 本地进度账本。
 - field mapping suggestions。
+- staging validation。
 
 ## 下一步
 
-实现暂存校验：
+实现 canonical 晋升：
 
-- 检查必需字段是否已映射。
-- 检查 staging 行里的关键字段是否为空。
-- 标记未知字段和低置信度映射。
-- 输出 review hints，不直接阻止用户继续。
+- 先建最小 canonical 表。
+- 先支持 market rows 晋升到 product_snapshots。
+- 只晋升校验通过的数据。
+- 保留 source staging row 引用。
 
 ## 阻塞
 
@@ -40,4 +41,4 @@ uv run pytest tests/commerce_one -q
 
 ## 是否需要用户输入
 
-暂时不需要。等校验规则要贴近真实平台导出时，需要用户提供一份真实 CSV/后台导出样本。
+暂时不需要。等 market/sku/backend 真实字段差异变大时，再请求用户提供真实 CSV 样本。
