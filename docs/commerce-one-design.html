@@ -481,6 +481,124 @@
       background: var(--panel);
     }
 
+    .import-panel {
+      display: grid;
+      grid-template-columns: minmax(280px, 0.72fr) minmax(0, 1.28fr);
+      border-top: var(--grid);
+      border-left: var(--grid);
+      margin-top: 24px;
+      background: rgba(17, 19, 15, 0.86);
+    }
+
+    .import-controls,
+    .import-preview {
+      border-right: var(--grid);
+      border-bottom: var(--grid);
+      padding: 18px;
+      min-width: 0;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    input[type="file"],
+    select,
+    button {
+      width: 100%;
+      min-height: 42px;
+      border: var(--grid);
+      border-radius: 0;
+      background: #000000;
+      color: var(--ink);
+      font: inherit;
+      padding: 9px 10px;
+    }
+
+    button {
+      cursor: pointer;
+      color: var(--accent);
+      margin-top: 10px;
+    }
+
+    button:hover {
+      background: var(--accent-soft);
+    }
+
+    .field-group {
+      margin-bottom: 16px;
+    }
+
+    .status-line {
+      min-height: 24px;
+      color: var(--accent);
+      font-size: 13px;
+      margin: 12px 0 0;
+    }
+
+    .columns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .column-pill {
+      border: var(--grid);
+      padding: 5px 7px;
+      color: #cbd2c5;
+      font-size: 12px;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .table-wrap {
+      margin-top: 16px;
+      overflow: auto;
+      border: var(--grid);
+      max-height: 420px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 720px;
+      font-size: 12px;
+    }
+
+    th,
+    td {
+      border-right: var(--grid);
+      border-bottom: var(--grid);
+      padding: 8px;
+      text-align: left;
+      vertical-align: top;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    th {
+      color: var(--accent);
+      background: #000000;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    .empty-preview {
+      border: var(--grid);
+      padding: 18px;
+      color: var(--muted);
+      margin-top: 16px;
+    }
+
     @media (max-width: 1000px) {
       .shell {
         grid-template-columns: 1fr;
@@ -525,7 +643,8 @@
 
       .grid-3,
       .grid-4,
-      .mvp {
+      .mvp,
+      .import-panel {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
@@ -536,7 +655,8 @@
       .grid-2,
       .grid-3,
       .grid-4,
-      .mvp {
+      .mvp,
+      .import-panel {
         grid-template-columns: 1fr;
       }
 
@@ -574,6 +694,7 @@
         </div>
       </div>
       <nav class="nav-list">
+        <a href="#import"><span>00</span><span>数据入口</span></a>
         <a href="#vision"><span>01</span><span>愿景边界</span></a>
         <a href="#layers"><span>02</span><span>八层架构</span></a>
         <a href="#objects"><span>03</span><span>主对象</span></a>
@@ -621,6 +742,47 @@
           </div>
         </div>
       </header>
+
+      <section id="import">
+        <div class="section-index">00</div>
+        <div class="section-body">
+          <h3>数据入口</h3>
+          <p class="lead">当前页面先提供本地 CSV/TSV 预览。选择你自己的文件后，浏览器只在本机读取并展示字段和前 20 行；不会上传，也不会写入数据库。后续真正入库时，这里会对应到 raw assets、tasks、runs 和 canonical tables。</p>
+
+          <div class="import-panel">
+            <div class="import-controls">
+              <div class="field-group">
+                <label for="dataKind">数据类型</label>
+                <select id="dataKind">
+                  <option value="auto">自动判断</option>
+                  <option value="market">市场商品/竞品数据</option>
+                  <option value="sku">SKU 矩阵数据</option>
+                  <option value="comment">评论样本数据</option>
+                  <option value="backend">店铺后台数据</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="dataFile">选择 CSV 或 TSV 文件</label>
+                <input id="dataFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values">
+              </div>
+              <button id="clearImport" type="button">清空预览</button>
+              <p id="importStatus" class="status-line">等待选择文件</p>
+              <ul class="thin-list">
+                <li>市场商品：标题、店铺、价格、销量、链接、商品 ID</li>
+                <li>SKU 矩阵：SKU 名称、尺寸、张数、gsm、价格、库存</li>
+                <li>评论样本：评论内容、SKU、时间、图片数、追加标记</li>
+                <li>后台数据：曝光、点击、CTR、访客、订单、GMV、ROI</li>
+              </ul>
+            </div>
+            <div class="import-preview">
+              <h4>本地预览</h4>
+              <p id="fileSummary" class="status-line">还没有文件。</p>
+              <div id="columnList" class="columns" aria-label="字段列表"></div>
+              <div id="previewBox" class="empty-preview">选择文件后会显示前 20 行。</div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section id="vision">
         <div class="section-index">01</div>
@@ -831,5 +993,147 @@ price_per_kg = sku_price / (estimated_total_weight_g / 1000)</pre>
       </div>
     </main>
   </div>
+  <script>
+    const fileInput = document.getElementById("dataFile");
+    const dataKind = document.getElementById("dataKind");
+    const clearImport = document.getElementById("clearImport");
+    const importStatus = document.getElementById("importStatus");
+    const fileSummary = document.getElementById("fileSummary");
+    const columnList = document.getElementById("columnList");
+    const previewBox = document.getElementById("previewBox");
+
+    function detectDelimiter(text) {
+      const firstLine = text.split(/\r?\n/).find((line) => line.trim().length > 0) || "";
+      const commaCount = (firstLine.match(/,/g) || []).length;
+      const tabCount = (firstLine.match(/\t/g) || []).length;
+      return tabCount > commaCount ? "\t" : ",";
+    }
+
+    function parseDelimited(text, delimiter) {
+      const rows = [];
+      let row = [];
+      let cell = "";
+      let quoted = false;
+
+      for (let i = 0; i < text.length; i += 1) {
+        const char = text[i];
+        const next = text[i + 1];
+
+        if (char === '"' && quoted && next === '"') {
+          cell += '"';
+          i += 1;
+          continue;
+        }
+
+        if (char === '"') {
+          quoted = !quoted;
+          continue;
+        }
+
+        if (char === delimiter && !quoted) {
+          row.push(cell);
+          cell = "";
+          continue;
+        }
+
+        if ((char === "\n" || char === "\r") && !quoted) {
+          if (char === "\r" && next === "\n") {
+            i += 1;
+          }
+          row.push(cell);
+          if (row.some((value) => value.trim().length > 0)) {
+            rows.push(row);
+          }
+          row = [];
+          cell = "";
+          continue;
+        }
+
+        cell += char;
+      }
+
+      row.push(cell);
+      if (row.some((value) => value.trim().length > 0)) {
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function inferKind(headers) {
+      const joined = headers.join(" ").toLowerCase();
+      if (/ctr|gmv|roi|曝光|点击|访客|订单|转化/.test(joined)) return "店铺后台数据";
+      if (/评论|content|review|追加|图片/.test(joined)) return "评论样本数据";
+      if (/sku|规格|尺寸|张数|gsm|库存/.test(joined)) return "SKU 矩阵数据";
+      if (/标题|商品|店铺|价格|销量|链接|product|shop|price/.test(joined)) return "市场商品/竞品数据";
+      return "需要人工映射";
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderPreview(file, rows, delimiter) {
+      const headers = rows[0] || [];
+      const bodyRows = rows.slice(1, 21);
+      const selectedKind = dataKind.value === "auto"
+        ? inferKind(headers)
+        : dataKind.options[dataKind.selectedIndex].text;
+
+      importStatus.textContent = "已读取文件";
+      fileSummary.textContent = `${file.name} / ${rows.length - 1} 行数据 / ${headers.length} 个字段 / ${delimiter === "\t" ? "TSV" : "CSV"} / ${selectedKind}`;
+
+      columnList.innerHTML = headers
+        .map((header) => `<span class="column-pill">${escapeHtml(header || "(空字段)")}</span>`)
+        .join("");
+
+      if (!headers.length || !bodyRows.length) {
+        previewBox.className = "empty-preview";
+        previewBox.textContent = "文件里没有可预览的数据行。";
+        return;
+      }
+
+      const headHtml = headers
+        .map((header) => `<th>${escapeHtml(header || "(空字段)")}</th>`)
+        .join("");
+      const rowsHtml = bodyRows
+        .map((row) => `<tr>${headers.map((_, index) => `<td>${escapeHtml(row[index] || "")}</td>`).join("")}</tr>`)
+        .join("");
+
+      previewBox.className = "table-wrap";
+      previewBox.innerHTML = `<table><thead><tr>${headHtml}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    }
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+
+      importStatus.textContent = "读取中";
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || "");
+        const delimiter = detectDelimiter(text);
+        const rows = parseDelimited(text, delimiter);
+        renderPreview(file, rows, delimiter);
+      };
+      reader.onerror = () => {
+        importStatus.textContent = "读取失败";
+        fileSummary.textContent = "浏览器无法读取这个文件。";
+      };
+      reader.readAsText(file);
+    });
+
+    clearImport.addEventListener("click", () => {
+      fileInput.value = "";
+      importStatus.textContent = "等待选择文件";
+      fileSummary.textContent = "还没有文件。";
+      columnList.innerHTML = "";
+      previewBox.className = "empty-preview";
+      previewBox.textContent = "选择文件后会显示前 20 行。";
+    });
+  </script>
 </body>
 </html>
