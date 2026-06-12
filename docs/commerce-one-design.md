@@ -660,26 +660,21 @@ AI 只读摘要字段：
 - 有后台数据时，动作建议必须带证据、缺口、禁止项和回看计划。
 - 一次只建议变更一个主要变量。
 
-## 14. Codex 协作规则
+## 14. Codex 使用原则
 
-如果使用两个 ChatGPT/Codex 账号协作，建议物理隔离 `CODEX_HOME`，再用 git worktree 隔离工作目录。
+两个 ChatGPT/Codex 账号只作为额度补充，不代表两个工程主体，也不需要设计协同规则。
 
-职责边界：
+本项目按一条连续施工主线推进：
 
-- 主账号：架构、schema、core、rules、dashboard、集成文档。
-- 副账号：平台适配器、CSV 导入、Playwright、SKU/评论 fixtures、解析类测试。
+- 同一个本地项目目录。
+- 同一个设计文档。
+- 同一个 MVP 计划。
+- 同一个 Git 历史。
+- 同一个任务上下文。
 
-单写者文件：
+如果某个账号额度耗尽，另一个账号只接续当前线程或当前项目状态，不重新拆分职责，不开并行架构，不使用账号隔离作为工程前提。
 
-- `migrations/*`
-- `commerce-one/app/core/db.py`
-- `commerce-one/app/core/executor.py`
-- `commerce-one/app/contracts/*`
-- `commerce-one/app/frontend/*`
-- `pyproject.toml`
-- `AGENTS.md`
-
-这些文件同一时间只能一个账号改，另一侧只做 review。
+真正需要管理的是任务顺序和文件变更范围，而不是账号之间的协作关系。
 
 ## 15. 工程纪律
 
