@@ -1,0 +1,45 @@
+# commerce-one 工程进度账本
+
+## 使用规则
+
+每完成一个任务节点，或连续施工接近一小时，更新一次本文件并在对话中汇报。
+
+每次汇报只回答六件事：
+
+1. 当前在大地图哪个节点。
+2. 已完成什么。
+3. 这个节点有什么作用。
+4. 为什么要这样做。
+5. 验证证据是什么。
+6. 是否需要用户提供材料。
+
+如果不需要用户提供材料，明确写：`不需要用户提供材料`。
+
+## 大地图
+
+| 节点 | 状态 | 作用 | 验证证据 | 是否需要用户 |
+|---|---|---|---|---|
+| 00 设计文档 | done | 固定 commerce-one 的系统边界、架构和 MVP 路线 | `docs/commerce-one-design.md` 已提交 | 不需要用户提供材料 |
+| 01 HTML 总览 | done | 让框架以 cockpit 形式可视化 | `docs/commerce-one-design.html` 已提交 | 不需要用户提供材料 |
+| 02 本地数据预览 | done | 允许在 HTML 中选择 CSV/TSV 并本地预览字段与前 20 行 | `19ccfe1 Add local data import preview` | 不需要用户提供材料 |
+| 03 SQLite 事实库骨架 | done | 建立 tasks、runs、events、raw_assets、staging_rows | `uv run pytest tests/commerce_one -q` 曾显示 5 passed | 不需要用户提供材料 |
+| 04 task/run/event spine | done | 所有执行都有任务、运行和事件审计链 | `tests/commerce_one/test_executor.py` | 不需要用户提供材料 |
+| 05 CSV/TSV staging importer | done | 把本地表格行写入 staging_rows | `tests/commerce_one/test_delimited_importer.py` | 不需要用户提供材料 |
+| 06 paper_consumables 插件 | done | 支持烧烤纸规格解析和标准化价格计算 | `tests/commerce_one/test_paper_consumables.py` | 不需要用户提供材料 |
+| 07 文件导入工作流 | done | 把实际文件路径导入 SQLite，并记录 task/run 审计 | `uv run pytest tests/commerce_one -q` 显示 6 passed | 不需要用户提供材料 |
+| 08 字段映射 | pending | 把 staging 字段映射到商品、SKU、评论或后台指标 | 未开始 | 需要真实字段样本时再请求 |
+| 09 暂存校验 | pending | 识别缺字段、空值、SKU 解析失败和后台指标缺口 | 未开始 | 需要真实字段样本时再请求 |
+| 10 入库确认 | pending | 将 staging 中确认过的数据晋升到 canonical tables | 未开始 | 不需要用户提供材料 |
+| 11 Dashboard 读取事实库 | pending | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | 未开始 | 不需要用户提供材料 |
+
+## 当前检查点
+
+当前节点：`08 字段映射`
+
+目标：把 staging_rows 中的原始字段映射到市场商品、SKU、评论或后台指标入口。先做字段识别和映射建议，不直接晋升 canonical tables。
+
+当前状态：`07 文件导入工作流` 已完成。`import_file_to_staging(db_path, file_path, data_kind)` 已能完成 schema 初始化、创建任务、记录 run、写 staging rows，并返回导入摘要。
+
+下一步：先建立字段映射模型和启发式识别测试，再实现 `suggest_mapping(headers, data_kind)`。
+
+是否需要用户提供材料：不需要用户提供材料。
