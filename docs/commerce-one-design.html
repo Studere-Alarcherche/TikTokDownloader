@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>commerce-one 本地电商市场情报处理框架</title>
+  <style>
+    :root {
+      --paper: #ffffff;
+      --field: #f7f7f8;
+      --ink: #111111;
+      --muted: #666666;
+      --line: #d9d9dc;
+      --accent: #e4002b;
+      --accent-soft: #fff0f3;
+      --grid: 1px solid var(--line);
+      --sans: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.5;
+      letter-spacing: 0;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      border-top: var(--grid);
+    }
+
+    .nav {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      border-right: var(--grid);
+      background: var(--paper);
+      padding: 24px 20px;
+      overflow: auto;
+    }
+
+    .mark {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 28px;
+    }
+
+    .folio {
+      color: var(--accent);
+      font-size: 42px;
+      line-height: 0.9;
+      font-weight: 700;
+      letter-spacing: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mark h1 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.15;
+      font-weight: 700;
+    }
+
+    .mark p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .nav-list {
+      display: grid;
+      gap: 0;
+      border-top: var(--grid);
+    }
+
+    .nav-list a {
+      display: grid;
+      grid-template-columns: 38px 1fr;
+      gap: 10px;
+      padding: 11px 0;
+      border-bottom: var(--grid);
+      font-size: 13px;
+    }
+
+    .nav-list span:first-child {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+
+    main {
+      min-width: 0;
+    }
+
+    .hero {
+      min-height: 72vh;
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
+      border-bottom: var(--grid);
+    }
+
+    .hero-copy {
+      padding: 56px clamp(24px, 5vw, 72px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 48px;
+      border-right: var(--grid);
+    }
+
+    .eyebrow {
+      margin: 0 0 18px;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .hero h2 {
+      margin: 0;
+      max-width: 820px;
+      font-size: clamp(44px, 7vw, 104px);
+      line-height: 0.92;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .hero .summary {
+      max-width: 680px;
+      margin: 28px 0 0;
+      color: #333333;
+      font-size: 19px;
+      line-height: 1.55;
+    }
+
+    .principles {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-top: var(--grid);
+      border-left: var(--grid);
+    }
+
+    .principle {
+      padding: 16px;
+      border-right: var(--grid);
+      min-height: 112px;
+    }
+
+    .principle strong {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+
+    .principle p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .hero-map {
+      padding: 56px 28px;
+      background: var(--field);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .spine {
+      width: min(100%, 520px);
+      border: var(--grid);
+      background: var(--paper);
+    }
+
+    .spine-row {
+      display: grid;
+      grid-template-columns: 54px 1fr;
+      border-bottom: var(--grid);
+      min-height: 62px;
+    }
+
+    .spine-row:last-child {
+      border-bottom: 0;
+    }
+
+    .spine-row .num {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      border-right: var(--grid);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .spine-row .txt {
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    section {
+      border-bottom: var(--grid);
+      display: grid;
+      grid-template-columns: 180px minmax(0, 1fr);
+    }
+
+    .section-index {
+      padding: 28px 24px;
+      border-right: var(--grid);
+      color: var(--accent);
+      font-size: 48px;
+      line-height: 1;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .section-body {
+      padding: 32px clamp(20px, 4vw, 56px);
+    }
+
+    h3 {
+      margin: 0 0 18px;
+      font-size: clamp(28px, 4vw, 54px);
+      line-height: 1;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    h4 {
+      margin: 0 0 10px;
+      font-size: 17px;
+      line-height: 1.25;
+    }
+
+    p {
+      margin: 0 0 16px;
+    }
+
+    .lead {
+      max-width: 840px;
+      color: #333333;
+      font-size: 18px;
+      line-height: 1.6;
+    }
+
+    .grid-2,
+    .grid-3,
+    .grid-4 {
+      display: grid;
+      border-top: var(--grid);
+      border-left: var(--grid);
+      margin-top: 24px;
+    }
+
+    .grid-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grid-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .grid-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .cell {
+      border-right: var(--grid);
+      border-bottom: var(--grid);
+      padding: 18px;
+      min-height: 126px;
+      background: var(--paper);
+    }
+
+    .cell.accent {
+      background: var(--accent-soft);
+    }
+
+    .cell p,
+    .thin-list li {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .thin-list {
+      list-style: none;
+      padding: 0;
+      margin: 14px 0 0;
+      border-top: var(--grid);
+    }
+
+    .thin-list li {
+      padding: 9px 0;
+      border-bottom: var(--grid);
+    }
+
+    .flow {
+      display: grid;
+      margin-top: 24px;
+      border-top: 3px solid var(--ink);
+    }
+
+    .flow-step {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      border-bottom: var(--grid);
+      min-height: 70px;
+    }
+
+    .flow-step strong {
+      padding: 18px;
+      border-right: var(--grid);
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .flow-step span {
+      padding: 18px;
+      color: #333333;
+    }
+
+    .schema {
+      display: grid;
+      gap: 0;
+      border-top: var(--grid);
+      border-left: var(--grid);
+      margin-top: 24px;
+    }
+
+    .schema-row {
+      display: grid;
+      grid-template-columns: 210px 1fr;
+    }
+
+    .schema-row > div {
+      padding: 14px 16px;
+      border-right: var(--grid);
+      border-bottom: var(--grid);
+      font-size: 14px;
+    }
+
+    .schema-row .name {
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .code {
+      margin-top: 24px;
+      border: var(--grid);
+      background: var(--field);
+      padding: 18px;
+      overflow: auto;
+      font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre;
+    }
+
+    .mvp {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-top: var(--grid);
+      border-left: var(--grid);
+      margin-top: 24px;
+    }
+
+    .mvp-card {
+      border-right: var(--grid);
+      border-bottom: var(--grid);
+      padding: 20px;
+      min-height: 360px;
+    }
+
+    .mvp-card .stage {
+      color: var(--accent);
+      font-size: 42px;
+      font-weight: 700;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 18px;
+    }
+
+    .mvp-card ul {
+      padding-left: 18px;
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .mvp-card li {
+      margin-bottom: 8px;
+    }
+
+    .footer {
+      padding: 28px clamp(20px, 4vw, 56px);
+      color: var(--muted);
+      font-size: 13px;
+      border-bottom: var(--grid);
+    }
+
+    @media (max-width: 1000px) {
+      .shell {
+        grid-template-columns: 1fr;
+      }
+
+      .nav {
+        position: static;
+        height: auto;
+        border-right: 0;
+        border-bottom: var(--grid);
+      }
+
+      .nav-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        border-left: var(--grid);
+      }
+
+      .nav-list a {
+        border-right: var(--grid);
+        padding: 10px;
+      }
+
+      .hero {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-copy {
+        border-right: 0;
+        border-bottom: var(--grid);
+      }
+
+      section {
+        grid-template-columns: 1fr;
+      }
+
+      .section-index {
+        border-right: 0;
+        border-bottom: var(--grid);
+        padding: 18px 20px;
+        font-size: 32px;
+      }
+
+      .grid-3,
+      .grid-4,
+      .mvp {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 680px) {
+      .nav-list,
+      .principles,
+      .grid-2,
+      .grid-3,
+      .grid-4,
+      .mvp {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-copy,
+      .hero-map,
+      .section-body {
+        padding-left: 18px;
+        padding-right: 18px;
+      }
+
+      .hero h2 {
+        font-size: 44px;
+      }
+
+      .flow-step,
+      .schema-row {
+        grid-template-columns: 1fr;
+      }
+
+      .flow-step strong,
+      .schema-row .name {
+        border-right: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="nav" aria-label="页面导航">
+      <div class="mark">
+        <div class="folio">01</div>
+        <div>
+          <h1>commerce-one</h1>
+          <p>本地电商市场情报处理框架</p>
+        </div>
+      </div>
+      <nav class="nav-list">
+        <a href="#vision"><span>01</span><span>愿景边界</span></a>
+        <a href="#layers"><span>02</span><span>八层架构</span></a>
+        <a href="#objects"><span>03</span><span>主对象</span></a>
+        <a href="#loops"><span>04</span><span>任务循环</span></a>
+        <a href="#target"><span>05</span><span>烧烤纸 Target</span></a>
+        <a href="#signals"><span>06</span><span>信号与决策</span></a>
+        <a href="#dashboard"><span>07</span><span>Dashboard</span></a>
+        <a href="#mvp"><span>08</span><span>MVP 路线</span></a>
+      </nav>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <div class="hero-copy">
+          <div>
+            <p class="eyebrow">本地运行 / SQLite 事实库 / 可重建投影</p>
+            <h2>把电商市场研究做成可执行的本地系统。</h2>
+            <p class="summary">`commerce-one` 的核心不是抓取更多页面，而是把采集、清洗、标准化、评论沉淀、竞品变化、后台联动、规则判断和页面投影串成一条可追踪、可恢复、可复核的处理链。</p>
+          </div>
+          <div class="principles">
+            <div class="principle">
+              <strong>事实源</strong>
+              <p>数据库行和原始资产是事实；HTML、Markdown、Obsidian、日报都是投影。</p>
+            </div>
+            <div class="principle">
+              <strong>单机优先</strong>
+              <p>一个 Python 进程、一个 SQLite 文件、一组 raw assets，不引入分布式复杂度。</p>
+            </div>
+            <div class="principle">
+              <strong>AI 读摘要</strong>
+              <p>规格、价格、diff、词频、后台 join 本地计算；AI 只读压缩后的 summary。</p>
+            </div>
+          </div>
+        </div>
+        <div class="hero-map">
+          <div class="spine" aria-label="八层架构">
+            <div class="spine-row"><div class="num">01</div><div class="txt">Execution Spine</div></div>
+            <div class="spine-row"><div class="num">02</div><div class="txt">Data Contract Layer</div></div>
+            <div class="spine-row"><div class="num">03</div><div class="txt">Platform Adapter Layer</div></div>
+            <div class="spine-row"><div class="num">04</div><div class="txt">Target Pack Layer</div></div>
+            <div class="spine-row"><div class="num">05</div><div class="txt">Category Plugin Layer</div></div>
+            <div class="spine-row"><div class="num">06</div><div class="txt">Signal Layer</div></div>
+            <div class="spine-row"><div class="num">07</div><div class="txt">Review Layer</div></div>
+            <div class="spine-row"><div class="num">08</div><div class="txt">Ops Decision & Projection Layer</div></div>
+          </div>
+        </div>
+      </header>
+
+      <section id="vision">
+        <div class="section-index">01</div>
+        <div class="section-body">
+          <h3>愿景边界</h3>
+          <p class="lead">第一版不是拼多多爬虫，不是烧烤纸工具，也不是报表生成器。它是一个本地市场情报处理框架，用烧烤纸作为第一个 target 来验证系统的核心能力。</p>
+          <div class="grid-4">
+            <div class="cell">
+              <h4>运行边界</h4>
+              <p>一个本地 Python 应用进程，一个 SQLite 事实库，一组原始资产目录。</p>
+            </div>
+            <div class="cell">
+              <h4>投影边界</h4>
+              <p>HTML cockpit、Markdown、Obsidian 都是可重建投影，不回写事实源。</p>
+            </div>
+            <div class="cell">
+              <h4>平台边界</h4>
+              <p>平台适配器只负责采集与字段映射，不承载类目判断和运营决策。</p>
+            </div>
+            <div class="cell accent">
+              <h4>第一目标</h4>
+              <p>烧烤纸足够复杂，能验证 SKU、规格、标准化价格、评论、竞品变化和后台联动。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="layers">
+        <div class="section-index">02</div>
+        <div class="section-body">
+          <h3>八层架构</h3>
+          <p class="lead">核心策略是把执行、数据契约、平台、类目、信号、复核、决策和投影断开。任何一层变化，都不应污染其他层。</p>
+          <div class="grid-4">
+            <div class="cell"><h4>Execution Spine</h4><p>任务、运行、事件、调度、失败恢复、日志、审计。</p></div>
+            <div class="cell"><h4>Data Contract</h4><p>Raw、Canonical、Metric、Decision 四类契约。</p></div>
+            <div class="cell"><h4>Platform Adapter</h4><p>平台采集、字段映射、登录和验证码复核。</p></div>
+            <div class="cell"><h4>Target Pack</h4><p>可版本化研究包，例如 `pdd/bbq_paper`。</p></div>
+            <div class="cell"><h4>Category Plugin</h4><p>纸类、板类、塑料收纳、3D 打印件的规格逻辑。</p></div>
+            <div class="cell"><h4>Signal Layer</h4><p>价格变化、SKU 异常、评论风险、竞品变化。</p></div>
+            <div class="cell"><h4>Review Layer</h4><p>登录、验证码、字段冲突、采集中断、解析低置信度。</p></div>
+            <div class="cell accent"><h4>Ops Decision</h4><p>规则和 AI 只读摘要与证据引用，输出固定判断结构。</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="objects">
+        <div class="section-index">03</div>
+        <div class="section-body">
+          <h3>主对象</h3>
+          <p class="lead">不要把金融研究院里的“分析师角色”迁移成主模型。电商框架的主对象是平台、研究包、类目插件、关键词池、竞品列表、后台指标、市场信号和运营判断。</p>
+          <div class="schema">
+            <div class="schema-row"><div class="name">platform</div><div>平台代码、时区、币种、adapter 名称、启用状态。</div></div>
+            <div class="schema-row"><div class="name">target_pack</div><div>磁盘上的可版本化研究包，定义关键词、字段规则、价格规则和 dashboard 配置。</div></div>
+            <div class="schema-row"><div class="name">research_target</div><div>一次具体运行中的研究对象，绑定平台、target pack 和类目插件。</div></div>
+            <div class="schema-row"><div class="name">category_plugin</div><div>类目解析、规格归一、标准化价格、类目信号。</div></div>
+            <div class="schema-row"><div class="name">market_signals</div><div>从快照、SKU、评论、价格和后台联动压缩出来的信号。</div></div>
+            <div class="schema-row"><div class="name">ops_decisions</div><div>最终判断卡片，必须包含证据、缺口、动作、禁止和回看。</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="loops">
+        <div class="section-index">04</div>
+        <div class="section-body">
+          <h3>任务循环</h3>
+          <p class="lead">scheduler 只踢任务，不保存业务状态。所有执行状态都进入 task、run、event 和 review queue。</p>
+          <div class="flow">
+            <div class="flow-step"><strong>Market Scan</strong><span>按 target 和 keyword 扫描市场池，生成搜索快照、候选商品和基础市场信号。</span></div>
+            <div class="flow-step"><strong>Competitor Watch</strong><span>只对 watchlist 做窄而深的详情、SKU、评论采集和 diff。</span></div>
+            <div class="flow-step"><strong>Deep Dive</strong><span>对重点竞品、突变事件或人工指定对象跑深拆流程。</span></div>
+            <div class="flow-step"><strong>Backend Health</strong><span>导入店铺后台 CSV，更新我方指标、链路健康和 market-backend join。</span></div>
+            <div class="flow-step"><strong>Ops Decision</strong><span>在市场信号和后台联动到齐后，生成 summary、ops decision 和 dashboard 判断卡片。</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="target">
+        <div class="section-index">05</div>
+        <div class="section-body">
+          <h3>烧烤纸 Target</h3>
+          <p class="lead">烧烤纸用于验证多级 SKU、纸类规格解析、`42克` 歧义、面积/重量价格换算、评论买点与风险点、引流 SKU 和竞品价格段监控。</p>
+          <div class="grid-3">
+            <div class="cell">
+              <h4>关键词池</h4>
+              <ul class="thin-list">
+                <li>烧烤纸、烤肉纸、烘焙吸油纸</li>
+                <li>500张、1000张、30x20、40x60</li>
+                <li>空气炸锅、烤箱、烧烤、烘焙</li>
+              </ul>
+            </div>
+            <div class="cell">
+              <h4>SKU 字段</h4>
+              <ul class="thin-list">
+                <li>款式、尺寸、形状、张数</li>
+                <li>gsm、单价、默认选中</li>
+                <li>销量提示、库存提示、促销提示</li>
+              </ul>
+            </div>
+            <div class="cell accent">
+              <h4>42克规则</h4>
+              <p>`42克` 默认解释为 `gsm = 42 g/m2`。只有明确写出“单张 42 克”时，才解释为单张重量。</p>
+            </div>
+          </div>
+          <pre class="code">area_per_sheet_m2 = width_cm * height_cm / 10000
+estimated_weight_per_sheet_g = gsm * area_per_sheet_m2
+price_per_100_sheets = sku_price / sheets_count * 100
+price_per_m2 = sku_price / total_area_m2
+price_per_kg = sku_price / (estimated_total_weight_g / 1000)</pre>
+        </div>
+      </section>
+
+      <section id="signals">
+        <div class="section-index">06</div>
+        <div class="section-body">
+          <h3>信号与决策</h3>
+          <p class="lead">决策层不读全量原始数据。它只读本地计算后的信号、压缩摘要和证据引用。</p>
+          <div class="grid-3">
+            <div class="cell">
+              <h4>价格信号</h4>
+              <p>同规格价格下移、引流 SKU 变化、默认 SKU 错位、主销规格价格带变化。</p>
+            </div>
+            <div class="cell">
+              <h4>评论信号</h4>
+              <p>不粘、厚实、尺寸合适等买点；尺寸虚标、过薄、异味、易破等风险。</p>
+            </div>
+            <div class="cell">
+              <h4>后台联动</h4>
+              <p>用 comparable key 连接市场变化与 CTR、CVR、GMV、ROI，不按商品名硬 join。</p>
+            </div>
+          </div>
+          <pre class="code">{
+  "judgment": "同规格价格带下移，我方主销 SKU 转化承压",
+  "evidence": ["signal_id:42", "snapshot_id:117", "backend_metric_id:305"],
+  "gaps": ["缺少最近 3 日广告分词数据"],
+  "actions": ["检查默认 SKU 是否仍对齐市场主销规格"],
+  "forbidden": ["不要同时改价格和主图"],
+  "review": ["24 小时后回看 CVR 与退款率"]
+}</pre>
+        </div>
+      </section>
+
+      <section id="dashboard">
+        <div class="section-index">07</div>
+        <div class="section-body">
+          <h3>Dashboard</h3>
+          <p class="lead">第一版 cockpit 是操作台，不是营销页面。它的任务是把市场池、竞品、SKU、价格、评论、后台、判断、任务和复核放到一个可扫描页面。</p>
+          <div class="grid-4">
+            <div class="cell"><h4>今日风险概览</h4><p>展示市场变化、后台异常和复核阻塞。</p></div>
+            <div class="cell"><h4>关键词市场池</h4><p>分组展示采集窗口、样本数量和进入 watchlist 的候选。</p></div>
+            <div class="cell"><h4>SKU 矩阵</h4><p>按完整 SKU path 展开规格、价格、库存和默认选中。</p></div>
+            <div class="cell"><h4>标准化价格</h4><p>单张、每 100 张、每平方米、每公斤并列比较。</p></div>
+            <div class="cell"><h4>评论资产</h4><p>买点、风险词、图文评论、追加评论和 SKU 绑定反馈。</p></div>
+            <div class="cell"><h4>竞品变化</h4><p>标题、主图、SKU、价格、评论和促销 badge 的快照 diff。</p></div>
+            <div class="cell"><h4>我方后台数据</h4><p>曝光、点击、转化、订单、GMV、ROI、退款和动作记录。</p></div>
+            <div class="cell accent"><h4>运营判断卡片</h4><p>判断、证据、缺口、动作、禁止、回看固定结构。</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="mvp">
+        <div class="section-index">08</div>
+        <div class="section-body">
+          <h3>MVP 路线</h3>
+          <p class="lead">先证明框架闭环，再接真实平台。第一阶段必须能在无外网、无真实模型配额下通过 fixture 和 mock 测试。</p>
+          <div class="mvp">
+            <div class="mvp-card">
+              <div class="stage">1</div>
+              <h4>本地框架跑通</h4>
+              <ul>
+                <li>SQLite migrations</li>
+                <li>task / run / event spine</li>
+                <li>fixture CSV 导入</li>
+                <li>paper_consumables 插件</li>
+                <li>烧烤纸 target pack</li>
+                <li>SKU、价格、评论、信号、决策、dashboard 闭环</li>
+              </ul>
+            </div>
+            <div class="mvp-card">
+              <div class="stage">2</div>
+              <h4>拼多多采集适配器</h4>
+              <ul>
+                <li>拼多多 CSV 导入</li>
+                <li>搜索页采集</li>
+                <li>详情页采集</li>
+                <li>SKU 弹窗采集</li>
+                <li>评论页采集</li>
+                <li>登录、验证码、selector 漂移进入 review queue</li>
+              </ul>
+            </div>
+            <div class="mvp-card">
+              <div class="stage">3</div>
+              <h4>运营联动与监控</h4>
+              <ul>
+                <li>后台 CSV 导入</li>
+                <li>comparable_key 生成</li>
+                <li>市场变化与 CTR/CVR/GMV/ROI 联动</li>
+                <li>watchlist 竞品监控</li>
+                <li>每日市场扫描</li>
+                <li>决策卡片日报</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="footer">
+        文件来源：docs/commerce-one-design.md。当前 HTML 是可重建投影，后续事实和方案仍以设计文档及代码仓库为准。
+      </div>
+    </main>
+  </div>
+</body>
+</html>
