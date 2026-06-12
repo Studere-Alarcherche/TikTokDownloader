@@ -16,16 +16,22 @@
 | 06 字段映射建议 | done | 给 staging headers 生成目标字段建议 |
 | 07 暂存校验 | done | 识别缺字段、空值、解析失败 |
 | 08 canonical 晋升 | done | 把确认过的 staging 行写入正式事实表 |
-| 09 Dashboard 读取事实库 | next | HTML/cockpit 显示真实 DB 状态 |
+| 09 Dashboard 读取事实库 | done | HTML/cockpit 显示真实 DB 状态 |
 
-## 当前 next
+## 当前状态
 
-节点 09：Dashboard 读取事实库。
+MVP-1 后端闭环完成。
 
-目标函数：
+完成函数：
 
 ```python
 build_dashboard_summary(conn) -> DashboardSummary
 ```
 
-第一版只输出 JSON-ready summary，不做前端动态绑定。
+第一版输出 JSON-ready summary，尚未做前端动态绑定。
+
+## 推荐下一阶段
+
+节点 10：CLI 和 summary JSON 导出。
+
+目标：用户可以用一条命令完成文件导入、market 晋升、summary 输出。

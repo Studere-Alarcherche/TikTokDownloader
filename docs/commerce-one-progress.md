@@ -30,16 +30,16 @@
 | 08 字段映射 | done | 把 staging 字段映射到商品、SKU、评论或后台指标 | `uv run pytest tests/commerce_one -q` 显示 9 passed | 不需要用户提供材料 |
 | 09 暂存校验 | done | 识别缺字段、空值、SKU 解析失败和后台指标缺口 | `uv run pytest tests/commerce_one -q` 显示 13 passed | 不需要用户提供材料 |
 | 10 入库确认 | done | 将 staging 中确认过的数据晋升到 canonical tables | `uv run pytest tests/commerce_one -q` 显示 15 passed | 不需要用户提供材料 |
-| 11 Dashboard 读取事实库 | pending | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | 未开始 | 不需要用户提供材料 |
+| 11 Dashboard 读取事实库 | done | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | `uv run pytest tests/commerce_one -q` 显示 16 passed | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`11 Dashboard 读取事实库`
+当前节点：`MVP-1 后端闭环完成`
 
-目标：从 SQLite 事实库生成 dashboard summary，让 cockpit 后续能读取真实 staging/canonical 状态。
+目标：完成本地数据中转站后端最小闭环。
 
-当前状态：`10 入库确认` 已完成。`promote_market_rows(conn, source_name)` 已能把校验通过的 market staging rows 写入 `product_snapshots`，并跳过无效行。
+当前状态：`build_dashboard_summary(conn)` 已能从 SQLite 读取 tasks、runs、events、staging_rows、product_snapshots 计数和最近商品快照。
 
-下一步：先建立 dashboard summary 测试，再实现 `build_dashboard_summary(conn)`。
+下一步：建议实现 CLI 和 summary JSON 导出，让用户用命令跑完整链路。
 
 是否需要用户提供材料：不需要用户提供材料。
