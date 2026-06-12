@@ -27,19 +27,19 @@
 | 05 CSV/TSV staging importer | done | 把本地表格行写入 staging_rows | `tests/commerce_one/test_delimited_importer.py` | 不需要用户提供材料 |
 | 06 paper_consumables 插件 | done | 支持烧烤纸规格解析和标准化价格计算 | `tests/commerce_one/test_paper_consumables.py` | 不需要用户提供材料 |
 | 07 文件导入工作流 | done | 把实际文件路径导入 SQLite，并记录 task/run 审计 | `uv run pytest tests/commerce_one -q` 显示 6 passed | 不需要用户提供材料 |
-| 08 字段映射 | pending | 把 staging 字段映射到商品、SKU、评论或后台指标 | 未开始 | 需要真实字段样本时再请求 |
+| 08 字段映射 | done | 把 staging 字段映射到商品、SKU、评论或后台指标 | `uv run pytest tests/commerce_one -q` 显示 9 passed | 不需要用户提供材料 |
 | 09 暂存校验 | pending | 识别缺字段、空值、SKU 解析失败和后台指标缺口 | 未开始 | 需要真实字段样本时再请求 |
 | 10 入库确认 | pending | 将 staging 中确认过的数据晋升到 canonical tables | 未开始 | 不需要用户提供材料 |
 | 11 Dashboard 读取事实库 | pending | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | 未开始 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`08 字段映射`
+当前节点：`09 暂存校验`
 
-目标：把 staging_rows 中的原始字段映射到市场商品、SKU、评论或后台指标入口。先做字段识别和映射建议，不直接晋升 canonical tables。
+目标：检查 staging rows 是否具备进入 canonical 晋升的最低条件。先做必需字段、空值和未知字段提示，不直接阻止用户继续。
 
-当前状态：`07 文件导入工作流` 已完成。`import_file_to_staging(db_path, file_path, data_kind)` 已能完成 schema 初始化、创建任务、记录 run、写 staging rows，并返回导入摘要。
+当前状态：`08 字段映射` 已完成。`suggest_mapping(headers, data_kind)` 已能覆盖 market、sku、comment、backend 四类字段，并返回置信度和未映射字段。
 
-下一步：先建立字段映射模型和启发式识别测试，再实现 `suggest_mapping(headers, data_kind)`。
+下一步：先建立 staging validation 测试，再实现 `validate_staging_row(row, mapping, data_kind)`。
 
 是否需要用户提供材料：不需要用户提供材料。
