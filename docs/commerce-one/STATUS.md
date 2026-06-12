@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`MVP-1 后端闭环完成`
+当前节点：`CLI + summary JSON 导出完成`
 
-上一节点：`09 Dashboard 读取事实库`
+上一节点：`MVP-1 后端闭环`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 16 passed
+# 17 passed
 ```
 
 ## 已完成
@@ -27,13 +27,13 @@ uv run pytest tests/commerce_one -q
 - staging validation。
 - market canonical promotion。
 - dashboard summary read model。
+- CLI import-market command。
 
 ## 下一步
 
 下一阶段建议：
 
-- 增加 CLI：从命令行导入 CSV、晋升 market rows、输出 dashboard summary。
-- 或让 HTML cockpit 读取导出的 summary JSON。
+- 让 HTML cockpit 读取导出的 summary JSON。
 - 再进入 SKU/评论/后台数据 canonical 晋升。
 
 ## 阻塞

@@ -31,15 +31,16 @@
 | 09 暂存校验 | done | 识别缺字段、空值、SKU 解析失败和后台指标缺口 | `uv run pytest tests/commerce_one -q` 显示 13 passed | 不需要用户提供材料 |
 | 10 入库确认 | done | 将 staging 中确认过的数据晋升到 canonical tables | `uv run pytest tests/commerce_one -q` 显示 15 passed | 不需要用户提供材料 |
 | 11 Dashboard 读取事实库 | done | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | `uv run pytest tests/commerce_one -q` 显示 16 passed | 不需要用户提供材料 |
+| 12 CLI + summary JSON | done | 一条命令导入 market CSV、晋升、输出 summary JSON | `uv run pytest tests/commerce_one -q` 显示 17 passed | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`MVP-1 后端闭环完成`
+当前节点：`CLI + summary JSON 导出完成`
 
-目标：完成本地数据中转站后端最小闭环。
+目标：让用户可以用命令跑完整 market 文件链路。
 
-当前状态：`build_dashboard_summary(conn)` 已能从 SQLite 读取 tasks、runs、events、staging_rows、product_snapshots 计数和最近商品快照。
+当前状态：`python -m commerce_one.cli import-market` 已能完成文件导入、market 晋升、summary JSON 输出。
 
-下一步：建议实现 CLI 和 summary JSON 导出，让用户用命令跑完整链路。
+下一步：建议让 HTML cockpit 读取 summary JSON。
 
 是否需要用户提供材料：不需要用户提供材料。

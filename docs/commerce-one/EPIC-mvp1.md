@@ -30,8 +30,23 @@ build_dashboard_summary(conn) -> DashboardSummary
 
 第一版输出 JSON-ready summary，尚未做前端动态绑定。
 
-## 推荐下一阶段
+## 已追加节点
 
 节点 10：CLI 和 summary JSON 导出。
 
 目标：用户可以用一条命令完成文件导入、market 晋升、summary 输出。
+
+状态：done。
+
+运行方式：
+
+```bash
+PYTHONPATH=src python3 -m commerce_one.cli import-market \
+  --db /tmp/commerce-one.sqlite3 \
+  --file /path/to/market.csv \
+  --summary /tmp/commerce-one-summary.json
+```
+
+## 推荐下一阶段
+
+节点 11：HTML cockpit 读取 summary JSON。
