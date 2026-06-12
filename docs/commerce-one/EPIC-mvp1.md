@@ -15,17 +15,17 @@
 | 05 文件导入工作流 | done | 文件路径到 SQLite staging 的完整入口 |
 | 06 字段映射建议 | done | 给 staging headers 生成目标字段建议 |
 | 07 暂存校验 | done | 识别缺字段、空值、解析失败 |
-| 08 canonical 晋升 | next | 把确认过的 staging 行写入正式事实表 |
-| 09 Dashboard 读取事实库 | pending | HTML/cockpit 显示真实 DB 状态 |
+| 08 canonical 晋升 | done | 把确认过的 staging 行写入正式事实表 |
+| 09 Dashboard 读取事实库 | next | HTML/cockpit 显示真实 DB 状态 |
 
 ## 当前 next
 
-节点 08：canonical 晋升。
+节点 09：Dashboard 读取事实库。
 
 目标函数：
 
 ```python
-promote_market_rows(conn, source_name: str) -> PromotionResult
+build_dashboard_summary(conn) -> DashboardSummary
 ```
 
-第一版只支持 market rows，写入最小 product_snapshots，不做 SKU/评论/后台晋升。
+第一版只输出 JSON-ready summary，不做前端动态绑定。

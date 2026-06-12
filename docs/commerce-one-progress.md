@@ -29,17 +29,17 @@
 | 07 文件导入工作流 | done | 把实际文件路径导入 SQLite，并记录 task/run 审计 | `uv run pytest tests/commerce_one -q` 显示 6 passed | 不需要用户提供材料 |
 | 08 字段映射 | done | 把 staging 字段映射到商品、SKU、评论或后台指标 | `uv run pytest tests/commerce_one -q` 显示 9 passed | 不需要用户提供材料 |
 | 09 暂存校验 | done | 识别缺字段、空值、SKU 解析失败和后台指标缺口 | `uv run pytest tests/commerce_one -q` 显示 13 passed | 不需要用户提供材料 |
-| 10 入库确认 | pending | 将 staging 中确认过的数据晋升到 canonical tables | 未开始 | 不需要用户提供材料 |
+| 10 入库确认 | done | 将 staging 中确认过的数据晋升到 canonical tables | `uv run pytest tests/commerce_one -q` 显示 15 passed | 不需要用户提供材料 |
 | 11 Dashboard 读取事实库 | pending | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | 未开始 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`10 入库确认`
+当前节点：`11 Dashboard 读取事实库`
 
-目标：把已经通过校验的 staging rows 晋升到 canonical tables。第一版先只支持 market rows。
+目标：从 SQLite 事实库生成 dashboard summary，让 cockpit 后续能读取真实 staging/canonical 状态。
 
-当前状态：`09 暂存校验` 已完成。`validate_staging_row(row, mapping, data_kind)` 已能检查必需字段映射、关键空值和未映射字段 review hint。
+当前状态：`10 入库确认` 已完成。`promote_market_rows(conn, source_name)` 已能把校验通过的 market staging rows 写入 `product_snapshots`，并跳过无效行。
 
-下一步：先建立 market promotion 测试，再实现最小 canonical table 和 `promote_market_rows(conn, source_name)`。
+下一步：先建立 dashboard summary 测试，再实现 `build_dashboard_summary(conn)`。
 
 是否需要用户提供材料：不需要用户提供材料。

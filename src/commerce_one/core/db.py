@@ -65,6 +65,17 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           row_json text not null,
           created_at text not null default current_timestamp
         );
+
+        create table if not exists product_snapshots (
+          id integer primary key autoincrement,
+          source_staging_row_id integer not null references staging_rows(id),
+          title text not null,
+          shop_name text,
+          display_price text not null,
+          sales_text text,
+          product_url text,
+          created_at text not null default current_timestamp
+        );
         """
     )
     conn.commit()

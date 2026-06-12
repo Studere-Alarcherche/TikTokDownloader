@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`08 canonical 晋升`
+当前节点：`09 Dashboard 读取事实库`
 
-上一节点：`07 暂存校验`
+上一节点：`08 canonical 晋升`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 13 passed
+# 15 passed
 ```
 
 ## 已完成
@@ -25,15 +25,15 @@ uv run pytest tests/commerce_one -q
 - 本地进度账本。
 - field mapping suggestions。
 - staging validation。
+- market canonical promotion。
 
 ## 下一步
 
-实现 canonical 晋升：
+实现 Dashboard 读取事实库：
 
-- 先建最小 canonical 表。
-- 先支持 market rows 晋升到 product_snapshots。
-- 只晋升校验通过的数据。
-- 保留 source staging row 引用。
+- 从 SQLite 读取 staging 行数、product_snapshots 行数。
+- 生成 cockpit 可读取的 JSON summary。
+- 让 HTML 后续可以接入真实数据投影。
 
 ## 阻塞
 
@@ -41,4 +41,4 @@ uv run pytest tests/commerce_one -q
 
 ## 是否需要用户输入
 
-暂时不需要。等 market/sku/backend 真实字段差异变大时，再请求用户提供真实 CSV 样本。
+暂时不需要。
