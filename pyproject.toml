@@ -30,6 +30,9 @@ Repository = "https://github.com/JoeanAmier/KS-Downloader"
 [tool.uv.pip]
 index-url = "https://pypi.org/simple"
 
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
 [tool.ruff]
 # Exclude a variety of commonly ignored directories.
 exclude = [

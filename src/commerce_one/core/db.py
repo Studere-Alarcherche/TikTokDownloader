@@ -1,0 +1,70 @@
+from pathlib import Path
+import sqlite3
+from typing import Union
+
+
+PathLike = Union[str, Path]
+
+
+def connect(path: PathLike) -> sqlite3.Connection:
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("pragma foreign_keys = on")
+    conn.execute("pragma journal_mode = wal")
+    return conn
+
+
+def initialize_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        create table if not exists tasks (
+          id integer primary key autoincrement,
+          task_type text not null,
+          params_json text not null default '{}',
+          status text not null default 'queued',
+          created_at text not null default current_timestamp,
+          latest_run_id integer
+        );
+
+        create table if not exists runs (
+          id integer primary key autoincrement,
+          task_id integer not null references tasks(id),
+          attempt_no integer not null,
+          status text not null,
+          started_at text,
+          finished_at text,
+          result_summary_json text,
+          error_message text
+        );
+
+        create table if not exists events (
+          id integer primary key autoincrement,
+          type text not null,
+          ref_kind text not null,
+          ref_id integer not null,
+          payload_json text not null default '{}',
+          created_at text not null default current_timestamp
+        );
+
+        create table if not exists raw_assets (
+          id integer primary key autoincrement,
+          run_id integer references runs(id),
+          asset_kind text not null,
+          path text not null,
+          sha256 text,
+          mime text,
+          source_url text,
+          created_at text not null default current_timestamp
+        );
+
+        create table if not exists staging_rows (
+          id integer primary key autoincrement,
+          source_name text not null,
+          data_kind text not null,
+          row_index integer not null,
+          row_json text not null,
+          created_at text not null default current_timestamp
+        );
+        """
+    )
+    conn.commit()
