@@ -10,6 +10,7 @@ from commerce_one.judgment.decision_card import (
 )
 from commerce_one.judgment.rule_guard import ProposedAction, RuleGuardInput
 from commerce_one.knowledge.cards import KnowledgeCard
+from commerce_one.knowledge.retrieval import RetrievedKnowledge
 from commerce_one.web.app import create_app
 
 
@@ -62,6 +63,20 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
                 )
             ],
             review_after_hours=48,
+            retrieved_knowledge=[
+                RetrievedKnowledge(
+                    document_id="2bbcede25454d4162b44487524ba86a6d",
+                    layer="skill",
+                    title="数据诊断",
+                    topic="数据诊断",
+                    status="规范化电商 Skill",
+                    snippet="曝光、点击率、转化率需要联动判断。",
+                    source_path="/knowledge/SK-04.md",
+                    score=120,
+                    matched_terms=["曝光", "转化率"],
+                    is_temporal=False,
+                )
+            ],
         )
     )
 
@@ -75,6 +90,10 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
     assert "当前更像价格/SKU 承接压力，不优先判断主图问题。" in response.text
     assert "当前不该做强动作，先补齐关键证据。" in response.text
     assert "K-R08-001" in response.text
+    assert "SK-04 数据诊断" in response.text
+    assert "命中：曝光、转化率" in response.text
+    assert "/knowledge/SK-04.md" in response.text
+    assert '<section class="section basis">' in response.text
     assert "scale_spend" in response.text
     assert "BI" not in response.text
 

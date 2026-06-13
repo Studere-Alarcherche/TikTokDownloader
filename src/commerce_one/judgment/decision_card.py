@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import sqlite3
 from uuid import uuid4
@@ -11,6 +11,7 @@ from commerce_one.judgment.rule_guard import (
     evaluate_actions,
 )
 from commerce_one.knowledge.cards import KnowledgeCard
+from commerce_one.knowledge.retrieval import RetrievedKnowledge
 
 
 SECTION_ORDER = ["判断", "证据", "缺口", "动作", "禁止", "回看", "依据"]
@@ -40,6 +41,7 @@ class DecisionCardInput:
     rule_context: RuleGuardInput
     knowledge_cards: list[KnowledgeCard]
     review_after_hours: int
+    retrieved_knowledge: list[RetrievedKnowledge] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ class DecisionCard:
     review_after_hours: int
     basis: list[KnowledgeCard]
     guard_violations: list[str]
+    retrieved_knowledge: list[RetrievedKnowledge] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -78,12 +81,27 @@ class DecisionCard:
             "review_plan": {"review_after_hours": self.review_after_hours},
             "basis": [
                 {
+                    "basis_type": "guard",
                     "knowledge_card_id": card.id,
                     "title": card.title,
                     "source_report": card.source_report,
                     "citation_text": card.citation_text,
                 }
                 for card in self.basis
+            ]
+            + [
+                {
+                    "basis_type": "local_knowledge",
+                    "document_id": item.document_id,
+                    "title": item.title,
+                    "layer": item.layer,
+                    "topic": item.topic,
+                    "source_path": item.source_path,
+                    "matched_terms": item.matched_terms,
+                    "score": item.score,
+                    "is_temporal": item.is_temporal,
+                }
+                for item in self.retrieved_knowledge
             ],
             "guard_violations": self.guard_violations,
         }
@@ -111,6 +129,7 @@ def build_decision_card(card_input: DecisionCardInput) -> DecisionCard:
         review_after_hours=card_input.review_after_hours,
         basis=card_input.knowledge_cards,
         guard_violations=guard_result.violations,
+        retrieved_knowledge=card_input.retrieved_knowledge,
     )
 
 

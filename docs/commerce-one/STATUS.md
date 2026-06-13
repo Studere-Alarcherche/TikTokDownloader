@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`真实运营知识库问题路由与检索完成`
+当前节点：`Decision Card 真实知识依据接入完成`
 
-上一节点：`真实运营知识库只读连接完成`
+上一节点：`真实运营知识库问题路由与检索完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 42 passed
+# 43 passed
 ```
 
 ## 已完成
@@ -66,13 +66,18 @@ uv run pytest tests/commerce_one -q
   - 平台时效规则保留但降权并标记 `is_temporal`。
   - `/knowledge/search` 返回来源路径、状态、命中词和分数。
   - 已用真实案例验证召回 SK-04、SK-03、SK-09、SK-01 和对应 SOP。
+- Decision Card 真实知识依据：
+  - `DecisionCardInput` 可接收 `RetrievedKnowledge`。
+  - `basis` 同时区分固定护栏依据和本地知识库依据。
+  - Web 行动卡显示知识编号、标题、层级、命中词和源文件路径。
+  - 依据区改为横跨整张卡片的审计底账，避免长路径挤压执行区。
 
 ## 下一步
 
 下一阶段建议：
 
-- 让 decision card 的依据来自真实 SOP / Skill / 稳定逻辑。
 - 将检索结果压缩成可审计的 judgment context。
+- 增加用户输入表单：现象、指标、最近动作、利润和 SKU 结构。
 - 暂停继续堆数据表，避免系统变成 BI。
 
 ## 阻塞

@@ -41,15 +41,16 @@
 | 19 Web App 行动卡渲染 | done | 本地页面读取 decision_cards 并按行动卡结构展示 | `uv run pytest tests/commerce_one -q` 显示 36 passed；Browser 检查 7 个区块顺序正确 | 不需要用户提供材料 |
 | 20 真实运营知识库连接 | done | 将现有 Obsidian 方法论/SOP/Skills/稳定逻辑/平台规则接入只读索引 | `uv run pytest tests/commerce_one -q` 显示 39 passed；实际同步并去重 123 份文档 | 不需要用户提供材料 |
 | 21 知识问题路由与检索 | done | 将运营现象路由到真实知识库主题，并按 SOP/Skill/稳定逻辑/时效规则排序 | `uv run pytest tests/commerce_one -q` 显示 42 passed；真实案例召回 SK-04、SK-03、SK-09、SK-01 | 不需要用户提供材料 |
+| 22 Decision Card 真实知识依据 | done | 将检索到的真实 SOP/Skill/稳定逻辑作为判断卡依据，并显示命中词与源文件路径 | `uv run pytest tests/commerce_one -q` 显示 43 passed；Browser 验证行动卡显示 SK-04、SK-03、SK-09、SK-01 依据底账 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`真实运营知识库问题路由与检索完成`
+当前节点：`Decision Card 真实知识依据接入完成`
 
-目标：把真实经营问题稳定路由到用户已有的 SOP、Skill、稳定逻辑和平台时效规则。
+目标：让最终行动卡不是“凭空回答”，而是带上本地知识库的依据、命中原因和来源路径。
 
-当前状态：`retrieve_knowledge` 已能按主题、命中词和知识层级返回真实文档，并显式降权平台时效材料；Web API 为 `/knowledge/search`。
+当前状态：`DecisionCardInput` 已接收 `RetrievedKnowledge`；Web 行动卡将依据区改成横跨底账，避免长路径挤压关键执行区。
 
-下一步：让 decision card 的依据直接来自检索结果，并保存来源路径和命中原因。
+下一步：增加用户输入表单，把现象、指标、利润、SKU 结构和最近动作组织成可诊断输入。
 
 是否需要用户提供材料：不需要用户提供材料。

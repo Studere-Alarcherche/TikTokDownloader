@@ -280,3 +280,28 @@ COMMERCE_ONE_DB=/path/to/commerce-one.sqlite3 PYTHONPATH=src uv run uvicorn comm
 - 页面不是 BI 看板。
 - 页面不展示知识库全文。
 - 页面不造假数据；没有 decision card 时显示空状态。
+
+## Decision Card 真实知识依据
+
+判断卡现在支持两类依据：
+
+- `guard`：固定护栏依据，来自手写的高风险规则卡。
+- `local_knowledge`：真实本地知识库依据，来自 `knowledge_documents` 的检索结果。
+
+本地依据必须保留：
+
+- 知识编号或源文件编号，例如 `SK-04`。
+- 标题、layer、topic。
+- 命中词。
+- 源文件路径。
+- 是否时效规则。
+
+展示顺序仍然是：
+
+```text
+先给判断
+再给动作与禁止
+最后给依据底账
+```
+
+Web 工作台参考高密度内部工具和项目管理工作台的结构：上方保留关键执行区，依据区横跨整张卡片作为审计底账。这样既能让用户快速看“现在怎么办”，也能追溯这个判断受哪些本地知识约束。

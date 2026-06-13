@@ -3,6 +3,7 @@ from __future__ import annotations
 from html import escape
 import json
 from pathlib import Path
+import re
 import sqlite3
 from typing import Any
 
@@ -172,7 +173,7 @@ def render_decision_cards_page(
     }}
     .section-grid {{
       display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       border-top: 1px solid var(--line);
     }}
     .section {{
@@ -180,8 +181,15 @@ def render_decision_cards_page(
       padding: 12px;
       border-right: 1px solid var(--line);
     }}
-    .section:last-child {{
+    .section:nth-child(6n) {{
       border-right: 0;
+    }}
+    .section.basis {{
+      grid-column: 1 / -1;
+      min-height: auto;
+      border-top: 1px solid var(--line);
+      border-right: 0;
+      background: #050604;
     }}
     .label {{
       color: var(--signal);
@@ -199,6 +207,35 @@ def render_decision_cards_page(
     }}
     li + li {{
       margin-top: 7px;
+    }}
+    .basis-list {{
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 8px;
+      padding-left: 0;
+      list-style: none;
+    }}
+    .basis-list li {{
+      margin: 0;
+      border: 1px solid var(--line);
+      padding: 10px;
+      background: var(--panel);
+    }}
+    .basis-title {{
+      display: block;
+      color: var(--text);
+      margin-bottom: 6px;
+    }}
+    .basis-meta,
+    .basis-path {{
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }}
+    .basis-path {{
+      margin-top: 6px;
+      overflow-wrap: anywhere;
     }}
     .risk {{
       color: var(--risk);
@@ -224,6 +261,9 @@ def render_decision_cards_page(
       }}
       .section:last-child {{
         border-bottom: 0;
+      }}
+      .section.basis {{
+        border-top: 0;
       }}
     }}
   </style>
@@ -259,14 +299,17 @@ def _render_card(card: dict[str, Any]) -> str:
     {_render_section("动作", card.get("recommended_action", ""))}
     {_render_section("禁止", _plain_items(card.get("forbidden_actions", [])), risk=True)}
     {_render_section("回看", _review_text(card.get("review_plan", {})))}
-    {_render_section("依据", _basis_items(card.get("basis", [])))}
+    {_render_section("依据", _basis_items(card.get("basis", [])), section_class="basis")}
   </div>
 </article>"""
 
 
-def _render_section(label: str, content: str, *, risk: bool = False) -> str:
+def _render_section(
+    label: str, content: str, *, risk: bool = False, section_class: str = ""
+) -> str:
     risk_class = " risk" if risk else ""
-    return f"""<section class="section">
+    class_name = f"section {section_class}".strip()
+    return f"""<section class="{class_name}">
   <div class="label">{escape(label)}</div>
   <div class="value{risk_class}">{content}</div>
 </section>"""
@@ -292,10 +335,28 @@ def _basis_items(items: object) -> str:
     for item in items:
         if not isinstance(item, dict):
             continue
+        if item.get("basis_type") == "local_knowledge":
+            document_id = item.get("document_id", "")
+            title = item.get("title", "")
+            layer = item.get("layer", "")
+            matched_terms = item.get("matched_terms", [])
+            source_path = item.get("source_path", "")
+            source_ref = _source_ref(str(document_id), str(source_path))
+            terms = "、".join(str(term) for term in matched_terms)
+            values.append(
+                (
+                    f'<span class="basis-title">{escape(f"{source_ref} {title}".strip())}</span>'
+                    f'<span class="basis-meta">{escape(f"{layer} · 命中：{terms}")}</span>'
+                    f'<span class="basis-path">{escape(str(source_path))}</span>'
+                )
+            )
+            continue
         card_id = item.get("knowledge_card_id", "")
         title = item.get("title", "")
-        values.append(escape(f"{card_id} {title}".strip()))
-    return _list(values)
+        values.append(
+            f'<span class="basis-title">{escape(f"{card_id} {title}".strip())}</span>'
+        )
+    return _list(values, class_name="basis-list")
 
 
 def _review_text(review_plan: object) -> str:
@@ -307,7 +368,16 @@ def _review_text(review_plan: object) -> str:
     return escape(f"{hours} 小时后回看")
 
 
-def _list(values: list[str]) -> str:
+def _source_ref(document_id: str, source_path: str) -> str:
+    source_name = Path(source_path).name
+    match = re.search(r"\b(?:SK|SOP|F|T)-\d+\b", source_name)
+    if match:
+        return match.group(0)
+    return document_id
+
+
+def _list(values: list[str], *, class_name: str = "") -> str:
     if not values:
         return ""
-    return "<ul>" + "".join(f"<li>{value}</li>" for value in values) + "</ul>"
+    class_attr = f' class="{escape(class_name)}"' if class_name else ""
+    return f"<ul{class_attr}>" + "".join(f"<li>{value}</li>" for value in values) + "</ul>"
