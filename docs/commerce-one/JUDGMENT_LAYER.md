@@ -46,6 +46,23 @@ Evidence Layer
 
 把 R-01 到 R-09 编译成可调用知识卡，而不是每次把长文丢给模型。
 
+当前真实主知识源：
+
+```text
+/Users/apple/Documents/Proustian/content/Operations/拼多多运营/知识库
+```
+
+知识层级：
+
+```text
+07-运营底层方法论
+→ 06-底层逻辑与SOP
+→ 04-Skills
+→ _索引/稳定逻辑
+→ _索引/平台规则
+→ 03-文稿 / extraction_results 追溯
+```
+
 知识卡示例：
 
 ```text
@@ -120,7 +137,7 @@ K-R04-001：能花钱不等于能盈利
 
 ## Knowledge Cards 第一版
 
-知识卡不追求覆盖全文，先覆盖最常触发的判断边界：
+`seeds/knowledge_cards.json` 不再承担完整知识库角色，只保留最常触发的系统硬护栏：
 
 - `action_decision`：是否能动、怎么动、不该怎么动。
 - `data_diagnosis`：指标变化如何解释，缺什么不能下结论。
@@ -137,8 +154,29 @@ seeds/knowledge_cards.json
 工程原则：
 
 - 先人工维护 seed，不让 AI 自动改写 R-01 到 R-09。
-- Judgment Layer 调用知识卡，不直接把长文塞进 prompt。
+- Judgment Layer 优先检索本地运营知识库，seed 只补充不可突破的硬边界。
 - 网页展示知识卡标题和摘要，不展示长篇原文。
+
+## 本地知识库连接
+
+commerce-one 使用只读索引：
+
+- 源文件保持在 Obsidian 知识库。
+- SQLite `knowledge_documents` 保存正文、层级、topic、status、来源路径、mtime 和内容哈希。
+- 每次同步幂等更新，不改变源文稿。
+- 主索引只纳入方法论、SOP、Skills、稳定逻辑和平台规则。
+- 301 篇清洗文稿和 extraction results 保持追溯用途，不直接参与第一轮判断召回。
+
+当前真实索引结果：
+
+```text
+methodology     5
+skill          16
+sop            12
+stable_logic   34
+temporal_rule  56
+total         123
+```
 
 ## Decision Card 第一版
 

@@ -10,18 +10,28 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
 from commerce_one.core.db import connect, initialize_schema
+from commerce_one.knowledge.local_library import (
+    list_knowledge_layer_counts,
+    sync_local_knowledge,
+)
 
 
-def create_app(db_path: str | Path) -> FastAPI:
+def create_app(
+    db_path: str | Path, *, knowledge_root: str | Path | None = None
+) -> FastAPI:
     app = FastAPI(title="commerce-one")
     app.state.db_path = Path(db_path)
+    app.state.knowledge_root = Path(knowledge_root) if knowledge_root else None
 
     @app.get("/", response_class=HTMLResponse)
     def home() -> str:
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
+            if app.state.knowledge_root:
+                sync_local_knowledge(conn, app.state.knowledge_root)
             cards = list_recent_decision_cards(conn)
-        return render_decision_cards_page(cards)
+            knowledge_counts = list_knowledge_layer_counts(conn)
+        return render_decision_cards_page(cards, knowledge_counts=knowledge_counts)
 
     return app
 
@@ -41,10 +51,22 @@ def list_recent_decision_cards(
     return [json.loads(row["payload_json"]) for row in rows]
 
 
-def render_decision_cards_page(cards: list[dict[str, Any]]) -> str:
+def render_decision_cards_page(
+    cards: list[dict[str, Any]], *, knowledge_counts: dict[str, int] | None = None
+) -> str:
+    knowledge_counts = knowledge_counts or {}
     body = "\n".join(_render_card(card) for card in cards)
     if not body:
         body = '<section class="empty">暂无 decision cards。</section>'
+    knowledge_total = sum(knowledge_counts.values())
+    knowledge_layers = " · ".join(
+        f"{escape(layer)} {count}" for layer, count in knowledge_counts.items()
+    )
+    knowledge_status = (
+        f"本地知识库：已连接 {knowledge_total} 份文档"
+        if knowledge_total
+        else "本地知识库：未连接"
+    )
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -99,6 +121,20 @@ def render_decision_cards_page(cards: list[dict[str, Any]]) -> str:
       border: 1px solid var(--signal);
       padding: 8px 10px;
       white-space: nowrap;
+    }}
+    .knowledge-status {{
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      padding: 12px 0;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }}
+    .knowledge-status strong {{
+      color: var(--text);
+      font-weight: 500;
     }}
     .cards {{
       display: grid;
@@ -184,6 +220,10 @@ def render_decision_cards_page(cards: list[dict[str, Any]]) -> str:
       <h1>commerce-one 行动卡</h1>
       <div class="count">decision_cards: {len(cards)}</div>
     </header>
+    <section class="knowledge-status">
+      <strong>{knowledge_status}</strong>
+      <span>{knowledge_layers}</span>
+    </section>
     <div class="cards">
       {body}
     </div>

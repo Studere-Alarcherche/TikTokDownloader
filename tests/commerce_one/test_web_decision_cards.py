@@ -92,3 +92,26 @@ def test_home_page_uses_industrial_design_tokens(tmp_path):
     assert "IBM Plex Mono" in response.text
     assert "#00E676" in response.text
     assert "box-shadow" not in response.text
+
+
+def test_home_page_syncs_and_reports_local_knowledge_library(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    knowledge_root = tmp_path / "知识库"
+    sop_dir = knowledge_root / "06-底层逻辑与SOP"
+    sop_dir.mkdir(parents=True)
+    (sop_dir / "SOP-06-数据诊断.md").write_text(
+        """---
+title: "数据诊断｜可复用SOP"
+topic: "数据诊断"
+status: "可复用SOP"
+---
+# 数据诊断
+""",
+        encoding="utf-8",
+    )
+
+    response = TestClient(create_app(db_path, knowledge_root=knowledge_root)).get("/")
+
+    assert response.status_code == 200
+    assert "本地知识库：已连接 1 份文档" in response.text
+    assert "sop 1" in response.text

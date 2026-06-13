@@ -48,3 +48,22 @@
 
 - 当前仓库已有 `src/` 源码布局。
 - 避免污染原 DouK Downloader 模块。
+
+## 0005. 现有 Obsidian 运营知识库是主知识源
+
+日期：2026-06-13
+
+决策：以 `/Users/apple/Documents/Proustian/content/Operations/拼多多运营/知识库` 作为 Judgment Layer 的主知识源。
+
+原因：
+
+- 该知识库已经完成方法论、SOP、Skills、稳定逻辑、平台规则和来源追溯分层。
+- `pdd_knowledge_pipeline` 已处理 299 篇语料，并保留质量状态、适用条件、边界、限制和来源。
+- 重新手写一套 knowledge cards 会制造平行知识库和版本漂移。
+
+实施边界：
+
+- commerce-one 只建立可重建只读索引。
+- 不反向修改 Obsidian 源文件。
+- `seeds/knowledge_cards.json` 降级为硬护栏补丁。
+- 原始文稿与抽取结果只用于追溯，不直接灌入第一轮判断上下文。

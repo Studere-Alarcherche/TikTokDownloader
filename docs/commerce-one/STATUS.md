@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`本地 Web App 行动卡渲染完成`
+当前节点：`真实运营知识库只读连接完成`
 
-上一节点：`decision_card schema 完成`
+上一节点：`本地 Web App 行动卡渲染完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 36 passed
+# 39 passed
 ```
 
 ## 已完成
@@ -54,13 +54,19 @@ uv run pytest tests/commerce_one -q
   - 首页读取最近 `decision_cards`。
   - 页面按判断、证据、缺口、动作、禁止、回看、依据渲染。
   - Industrial 风格：黑底、等宽字体、1px 边框、绿色信号色。
+- 真实运营知识库连接：
+  - 主知识源指向现有 Obsidian 拼多多运营知识库。
+  - `knowledge_documents` 保存可重建只读索引。
+  - 已同步并去重 123 份主判断文档。
+  - Web App 显示知识库连接状态和分层数量。
+  - 临时样例 decision card 已从真实服务移除。
 
 ## 下一步
 
 下一阶段建议：
 
-- 增加生成样例 decision card 的 CLI 或 fixture，方便真实试跑。
-- 再做行动卡详情页和复盘任务。
+- 实现基于 `knowledge_documents` 的问题路由和检索。
+- 让 decision card 的依据来自真实 SOP / Skill / 稳定逻辑。
 - 暂停继续堆数据表，避免系统变成 BI。
 
 ## 阻塞

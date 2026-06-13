@@ -39,15 +39,16 @@
 | 17 knowledge_cards | done | 把 R-01 到 R-09 的判断原则编译成可调用依据卡 | `uv run pytest tests/commerce_one -q` 显示 30 passed | 不需要用户提供材料 |
 | 18 decision_card schema | done | 把判断、证据、缺口、动作、禁止、回看、依据固定成结构化输出 | `uv run pytest tests/commerce_one -q` 显示 33 passed | 不需要用户提供材料 |
 | 19 Web App 行动卡渲染 | done | 本地页面读取 decision_cards 并按行动卡结构展示 | `uv run pytest tests/commerce_one -q` 显示 36 passed；Browser 检查 7 个区块顺序正确 | 不需要用户提供材料 |
+| 20 真实运营知识库连接 | done | 将现有 Obsidian 方法论/SOP/Skills/稳定逻辑/平台规则接入只读索引 | `uv run pytest tests/commerce_one -q` 显示 39 passed；实际同步并去重 123 份文档 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`本地 Web App 行动卡渲染完成`
+当前节点：`真实运营知识库只读连接完成`
 
-目标：让 Judgment Layer 的输出以本地页面可读形式出现，而不是停留在 JSON 或测试里。
+目标：让 Judgment Layer 以用户已有运营知识体系为依据，而不是使用平行的样例知识卡。
 
-当前状态：`commerce_one.web.server:app` 可读取 SQLite 中最近的 `decision_cards`，首页按判断、证据、缺口、动作、禁止、回看、依据展示。
+当前状态：现有 Obsidian 知识库的 123 份方法论、SOP、Skills、稳定逻辑和平台规则已进入 `knowledge_documents` 只读索引；首页显示真实连接状态。
 
-下一步：增加生成样例 decision card 的 CLI 或 fixture，方便真实试跑；再做详情页和复盘任务。
+下一步：实现问题路由和检索，让 decision card 的依据来自真实 `knowledge_documents`。
 
 是否需要用户提供材料：不需要用户提供材料。

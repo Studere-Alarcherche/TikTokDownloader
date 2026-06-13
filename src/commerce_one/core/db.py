@@ -124,6 +124,19 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           payload_json text not null,
           created_at text not null default current_timestamp
         );
+
+        create table if not exists knowledge_documents (
+          id text primary key,
+          layer text not null,
+          title text not null,
+          topic text not null default '',
+          status text not null default '',
+          body text not null,
+          source_path text not null unique,
+          content_sha256 text not null,
+          source_modified_at real not null,
+          indexed_at text not null default current_timestamp
+        );
         """
     )
     conn.commit()

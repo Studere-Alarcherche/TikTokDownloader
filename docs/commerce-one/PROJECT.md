@@ -29,6 +29,10 @@
 
 - 数据库行是事实源。
 - HTML/Markdown/Obsidian 是投影。
+- 运营知识的主知识源是现有 Obsidian 拼多多运营知识库，不另造平行知识库。
+- commerce-one 只建立可重建的只读知识索引，不反向改写知识库源文件。
+- 方法论、SOP、Skills、稳定逻辑和平台规则进入主判断索引；原始文稿和抽取结果用于追溯。
+- 手工 `seeds/knowledge_cards.json` 只承担系统硬护栏补丁，不代表完整运营知识。
 - AI 只读压缩摘要，不读全量原始表。
 - 每个执行入口必须留下 task/run/event。
 - 类目规则不进入 core。
@@ -42,4 +46,4 @@
 
 MVP-1：本地数据进入 staging，并建立映射、校验、晋升的最小闭环。
 
-MVP-2：建立 Judgment Layer：知识卡、规则护栏、判断卡输出。
+MVP-2：建立 Judgment Layer：真实知识库连接、规则护栏、检索路由、判断卡输出。
