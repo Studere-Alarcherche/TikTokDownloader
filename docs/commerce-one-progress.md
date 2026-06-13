@@ -32,15 +32,16 @@
 | 10 入库确认 | done | 将 staging 中确认过的数据晋升到 canonical tables | `uv run pytest tests/commerce_one -q` 显示 15 passed | 不需要用户提供材料 |
 | 11 Dashboard 读取事实库 | done | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | `uv run pytest tests/commerce_one -q` 显示 16 passed | 不需要用户提供材料 |
 | 12 CLI + summary JSON | done | 一条命令导入 market CSV、晋升、输出 summary JSON | `uv run pytest tests/commerce_one -q` 显示 17 passed | 不需要用户提供材料 |
+| 13 HTML summary 读取 | done | HTML cockpit 可本地读取 summary JSON 并展示计数和最近商品 | HTMLParser OK；CLI summary JSON 验证通过 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`CLI + summary JSON 导出完成`
+当前节点：`HTML summary 读取完成`
 
-目标：让用户可以用命令跑完整 market 文件链路。
+目标：让用户能把 CLI 生成的 summary JSON 载入 HTML cockpit 查看。
 
-当前状态：`python -m commerce_one.cli import-market` 已能完成文件导入、market 晋升、summary JSON 输出。
+当前状态：`commerce-one-design.html` 已有 summary JSON 文件选择器，能显示 counts 和 recent_products。
 
-下一步：建议让 HTML cockpit 读取 summary JSON。
+下一步：建议接入真实 CSV 样本，或扩展 SKU/评论/后台 canonical 晋升。
 
 是否需要用户提供材料：不需要用户提供材料。

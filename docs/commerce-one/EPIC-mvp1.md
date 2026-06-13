@@ -41,7 +41,7 @@ build_dashboard_summary(conn) -> DashboardSummary
 运行方式：
 
 ```bash
-PYTHONPATH=src python3 -m commerce_one.cli import-market \
+PYTHONPATH=src uv run python -m commerce_one.cli import-market \
   --db /tmp/commerce-one.sqlite3 \
   --file /path/to/market.csv \
   --summary /tmp/commerce-one-summary.json

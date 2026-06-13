@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-当前节点：`CLI + summary JSON 导出完成`
+当前节点：`HTML cockpit 读取 summary JSON 完成`
 
-上一节点：`MVP-1 后端闭环`
+上一节点：`CLI + summary JSON 导出`
 
 验证证据：
 
@@ -28,13 +28,14 @@ uv run pytest tests/commerce_one -q
 - market canonical promotion。
 - dashboard summary read model。
 - CLI import-market command。
+- HTML summary JSON reader。
 
 ## 下一步
 
 下一阶段建议：
 
-- 让 HTML cockpit 读取导出的 summary JSON。
 - 再进入 SKU/评论/后台数据 canonical 晋升。
+- 或接入真实 CSV 样本，校准字段映射。
 
 ## 阻塞
 
@@ -42,4 +43,4 @@ uv run pytest tests/commerce_one -q
 
 ## 是否需要用户输入
 
-暂时不需要。
+暂时不需要。若要校准真实拼多多/后台字段，需要用户提供真实 CSV 样本。
