@@ -14,6 +14,7 @@ from commerce_one.knowledge.local_library import (
     list_knowledge_layer_counts,
     sync_local_knowledge,
 )
+from commerce_one.knowledge.retrieval import retrieve_knowledge, route_problem
 
 
 def create_app(
@@ -32,6 +33,19 @@ def create_app(
             cards = list_recent_decision_cards(conn)
             knowledge_counts = list_knowledge_layer_counts(conn)
         return render_decision_cards_page(cards, knowledge_counts=knowledge_counts)
+
+    @app.get("/knowledge/search")
+    def knowledge_search(q: str, limit: int = 8) -> dict[str, object]:
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            if app.state.knowledge_root:
+                sync_local_knowledge(conn, app.state.knowledge_root)
+            results = retrieve_knowledge(conn, query=q, limit=min(max(limit, 1), 20))
+        return {
+            "query": q,
+            "route": route_problem(q).as_dict(),
+            "results": [result.as_dict() for result in results],
+        }
 
     return app
 

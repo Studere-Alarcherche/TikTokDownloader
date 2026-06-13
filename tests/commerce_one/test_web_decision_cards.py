@@ -115,3 +115,33 @@ status: "可复用SOP"
     assert response.status_code == 200
     assert "本地知识库：已连接 1 份文档" in response.text
     assert "sop 1" in response.text
+
+
+def test_knowledge_search_endpoint_returns_routed_documents(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    knowledge_root = tmp_path / "知识库"
+    sop_dir = knowledge_root / "06-底层逻辑与SOP"
+    sop_dir.mkdir(parents=True)
+    (sop_dir / "SOP-06-数据诊断.md").write_text(
+        """---
+title: "数据诊断｜可复用SOP"
+topic: "数据诊断"
+status: "可复用SOP"
+---
+# 数据诊断
+
+曝光、点击率、转化率、花费和订单必须联动判断。
+""",
+        encoding="utf-8",
+    )
+
+    client = TestClient(create_app(db_path, knowledge_root=knowledge_root))
+    response = client.get(
+        "/knowledge/search",
+        params={"q": "曝光下降，点击率稳定，转化率下降"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["route"]["topics"] == ["数据诊断"]
+    assert payload["results"][0]["title"] == "数据诊断｜可复用SOP"

@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`真实运营知识库只读连接完成`
+当前节点：`真实运营知识库问题路由与检索完成`
 
-上一节点：`本地 Web App 行动卡渲染完成`
+上一节点：`真实运营知识库只读连接完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 39 passed
+# 42 passed
 ```
 
 ## 已完成
@@ -60,13 +60,19 @@ uv run pytest tests/commerce_one -q
   - 已同步并去重 123 份主判断文档。
   - Web App 显示知识库连接状态和分层数量。
   - 临时样例 decision card 已从真实服务移除。
+- 问题路由与检索：
+  - 根据运营词汇路由到数据诊断、定价利润、链接生命周期等主题。
+  - SOP 与 Skill 优先，稳定逻辑次之。
+  - 平台时效规则保留但降权并标记 `is_temporal`。
+  - `/knowledge/search` 返回来源路径、状态、命中词和分数。
+  - 已用真实案例验证召回 SK-04、SK-03、SK-09、SK-01 和对应 SOP。
 
 ## 下一步
 
 下一阶段建议：
 
-- 实现基于 `knowledge_documents` 的问题路由和检索。
 - 让 decision card 的依据来自真实 SOP / Skill / 稳定逻辑。
+- 将检索结果压缩成可审计的 judgment context。
 - 暂停继续堆数据表，避免系统变成 BI。
 
 ## 阻塞
