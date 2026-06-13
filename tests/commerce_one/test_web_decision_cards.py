@@ -166,7 +166,7 @@ status: "可复用SOP"
     assert payload["results"][0]["title"] == "数据诊断｜可复用SOP"
 
 
-def test_home_page_renders_decision_input_form(tmp_path):
+def test_home_page_renders_structured_diagnosis_form(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
 
     with connect(db_path) as conn:
@@ -176,13 +176,23 @@ def test_home_page_renders_decision_input_form(tmp_path):
 
     assert response.status_code == 200
     assert '<form method="post" action="/decision-cards">' in response.text
-    assert 'name="phenomenon"' in response.text
+    assert 'name="sample_days"' in response.text
+    assert 'name="impressions_trend"' in response.text
+    assert 'name="ctr_trend"' in response.text
+    assert 'name="conversion_trend"' in response.text
+    assert 'name="orders_trend"' in response.text
+    assert 'name="roi_trend"' in response.text
+    assert 'name="spend_trend"' in response.text
+    assert 'name="competitor_change"' in response.text
+    assert 'name="recent_action"' in response.text
+    assert 'name="notes"' in response.text
     assert 'name="has_profit"' in response.text
     assert 'name="has_sku_mix"' in response.text
     assert 'name="has_recent_actions"' in response.text
+    assert 'name="has_competitor_evidence"' in response.text
 
 
-def test_post_decision_card_creates_card_with_local_knowledge_basis(tmp_path):
+def test_post_structured_diagnosis_creates_decision_card(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     knowledge_root = tmp_path / "知识库"
     skill_dir = knowledge_root / "04-Skills"
@@ -206,8 +216,18 @@ status: "规范化电商 Skill"
         data={
             "target_id": "bbq-paper",
             "own_link_id": "link-a",
-            "phenomenon": "近3天曝光下降，点击率稳定，转化率下降，利润未知",
+            "sample_days": "3",
+            "impressions_trend": "down",
+            "ctr_trend": "flat",
+            "conversion_trend": "down",
+            "orders_trend": "down",
+            "roi_trend": "up",
+            "spend_trend": "unknown",
+            "competitor_change": "同规格降价",
+            "recent_action": "前两天提过投产",
+            "notes": "主图未改",
             "has_recent_actions": "on",
+            "has_competitor_evidence": "on",
         },
         follow_redirects=False,
     )
@@ -218,6 +238,11 @@ status: "规范化电商 Skill"
     home = client.get("/")
     assert "bbq-paper / link-a" in home.text
     assert "当前不做强动作，先补齐关键证据。" in home.text
+    assert "近3天曝光下降" in home.text
+    assert "近3天点击率稳定" in home.text
+    assert "近3天转化率下降" in home.text
+    assert "竞品同规格降价" in home.text
+    assert "最近动作前两天提过投产" in home.text
     assert "利润未知，不能判断是否继续烧、放量或提投产。" in home.text
     assert "SKU 成交结构缺失，不能判断低价 SKU 或主销 SKU 是否被影响。" in home.text
     assert "SK-04 数据诊断" in home.text

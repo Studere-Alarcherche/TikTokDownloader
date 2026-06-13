@@ -14,12 +14,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from commerce_one.core.db import connect, initialize_schema
 from commerce_one.judgment.decision_card import (
     DecisionCardInput,
-    EvidenceItem,
-    GapItem,
     build_decision_card,
     save_decision_card,
 )
-from commerce_one.judgment.rule_guard import RuleGuardInput
+from commerce_one.judgment.structured_input import (
+    StructuredDiagnosisInput,
+    compile_structured_diagnosis,
+)
 from commerce_one.knowledge.local_library import (
     list_knowledge_layer_counts,
     sync_local_knowledge,
@@ -62,37 +63,47 @@ def create_app(
         request: Request,
     ) -> RedirectResponse:
         form = parse_qs((await request.body()).decode("utf-8"))
-        target_id = _form_value(form, "target_id", "manual")
-        own_link_id = _form_value(form, "own_link_id", "link")
-        phenomenon = _form_value(form, "phenomenon", "")
-        has_profit = "has_profit" in form
-        has_sku_mix = "has_sku_mix" in form
-        has_recent_actions = "has_recent_actions" in form
+        compiled = compile_structured_diagnosis(
+            StructuredDiagnosisInput(
+                target_id=_form_value(form, "target_id", "manual"),
+                own_link_id=_form_value(form, "own_link_id", "link"),
+                sample_days=_form_value(form, "sample_days", "3"),
+                impressions_trend=_form_value(
+                    form, "impressions_trend", "unknown"
+                ),
+                ctr_trend=_form_value(form, "ctr_trend", "unknown"),
+                conversion_trend=_form_value(
+                    form, "conversion_trend", "unknown"
+                ),
+                orders_trend=_form_value(form, "orders_trend", "unknown"),
+                roi_trend=_form_value(form, "roi_trend", "unknown"),
+                spend_trend=_form_value(form, "spend_trend", "unknown"),
+                competitor_change=_form_value(form, "competitor_change"),
+                recent_action=_form_value(form, "recent_action"),
+                notes=_form_value(form, "notes"),
+                has_profit="has_profit" in form,
+                has_sku_mix="has_sku_mix" in form,
+                has_recent_actions="has_recent_actions" in form,
+                has_competitor_evidence="has_competitor_evidence" in form,
+            )
+        )
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
             if app.state.knowledge_root:
                 sync_local_knowledge(conn, app.state.knowledge_root)
-            retrieved_knowledge = retrieve_knowledge(conn, query=phenomenon, limit=4)
+            retrieved_knowledge = retrieve_knowledge(
+                conn, query=compiled.search_text, limit=4
+            )
             card = build_decision_card(
                 DecisionCardInput(
-                    target_id=target_id,
-                    own_link_id=own_link_id,
-                    problem_type="manual_diagnosis",
+                    target_id=compiled.target_id,
+                    own_link_id=compiled.own_link_id,
+                    problem_type="structured_diagnosis",
                     judgment=_manual_judgment(),
-                    evidence=[
-                        EvidenceItem(source="manual_input", summary=phenomenon)
-                    ],
-                    gaps=_manual_gaps(
-                        has_profit=has_profit,
-                        has_sku_mix=has_sku_mix,
-                        has_recent_actions=has_recent_actions,
-                    ),
+                    evidence=compiled.evidence,
+                    gaps=compiled.gaps,
                     proposed_actions=[],
-                    rule_context=RuleGuardInput(
-                        has_profit=has_profit,
-                        has_sku_mix=has_sku_mix,
-                        has_recent_actions=has_recent_actions,
-                    ),
+                    rule_context=compiled.rule_context,
                     knowledge_cards=[],
                     review_after_hours=48,
                     retrieved_knowledge=retrieved_knowledge,
@@ -212,10 +223,21 @@ def render_decision_cards_page(
       padding: 14px;
       margin-bottom: 14px;
     }}
-    .intake-grid {{
+    .identity-grid,
+    .context-grid {{
       display: grid;
-      grid-template-columns: 160px 160px 1fr;
+      grid-template-columns: 1fr 1fr 120px;
       gap: 10px;
+    }}
+    .context-grid {{
+      grid-template-columns: 1fr 1fr 1.4fr;
+      margin-top: 10px;
+    }}
+    .metrics-grid {{
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
     }}
     label {{
       display: grid;
@@ -253,6 +275,39 @@ def render_decision_cards_page(
     }}
     input[type="checkbox"] {{
       width: auto;
+    }}
+    .trend-field {{
+      min-width: 0;
+      border: 1px solid var(--line);
+      padding: 9px;
+    }}
+    .segmented {{
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 2px;
+    }}
+    .segmented label {{
+      display: block;
+      position: relative;
+      cursor: pointer;
+    }}
+    .segmented input {{
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }}
+    .segmented span {{
+      display: grid;
+      place-items: center;
+      min-height: 32px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+    }}
+    .segmented input:checked + span {{
+      color: var(--panel);
+      background: var(--signal);
+      border-color: var(--signal);
     }}
     button {{
       width: auto;
@@ -359,7 +414,9 @@ def render_decision_cards_page(
       header,
       .card-head,
       .knowledge-status,
-      .intake-grid {{
+      .identity-grid,
+      .context-grid,
+      .metrics-grid {{
         grid-template-columns: 1fr;
       }}
       .section-grid {{
@@ -399,59 +456,71 @@ def render_decision_cards_page(
 
 
 def _render_intake_form() -> str:
-    return """<section class="intake">
+    return f"""<section class="intake">
 <form method="post" action="/decision-cards">
-  <div class="intake-grid">
+  <div class="identity-grid">
     <label>对象
       <input name="target_id" value="manual">
     </label>
     <label>链接
       <input name="own_link_id" value="link-a">
     </label>
-    <label>现象
-      <textarea name="phenomenon" required placeholder="近3天曝光下降，点击率稳定，转化率下降，竞品降价，利润未知"></textarea>
+    <label>观察周期（天）
+      <input name="sample_days" value="3" inputmode="numeric">
+    </label>
+  </div>
+  <div class="metrics-grid">
+    {_trend_control("曝光", "impressions_trend")}
+    {_trend_control("点击率", "ctr_trend")}
+    {_trend_control("转化率", "conversion_trend")}
+    {_trend_control("订单", "orders_trend")}
+    {_trend_control("投产", "roi_trend")}
+    {_trend_control("花费", "spend_trend")}
+  </div>
+  <div class="context-grid">
+    <label>竞品变化
+      <input name="competitor_change" placeholder="同规格降价">
+    </label>
+    <label>最近动作
+      <input name="recent_action" placeholder="前两天提过投产">
+    </label>
+    <label>补充现象
+      <input name="notes" placeholder="主图未改；SKU 成交结构暂缺">
     </label>
   </div>
   <div class="check-row">
     <label><input type="checkbox" name="has_profit"> 已有利润</label>
     <label><input type="checkbox" name="has_sku_mix"> 已有 SKU 成交结构</label>
     <label><input type="checkbox" name="has_recent_actions"> 已有最近操作记录</label>
+    <label><input type="checkbox" name="has_competitor_evidence"> 已有竞品证据</label>
     <button type="submit">生成行动卡</button>
   </div>
 </form>
 </section>"""
 
 
+def _trend_control(label: str, name: str) -> str:
+    options = [
+        ("up", "升"),
+        ("down", "降"),
+        ("flat", "平"),
+        ("unknown", "未知"),
+    ]
+    controls = []
+    for value, text in options:
+        checked = " checked" if value == "unknown" else ""
+        controls.append(
+            f'<label><input type="radio" name="{escape(name)}" '
+            f'value="{value}"{checked}><span>{text}</span></label>'
+        )
+    return (
+        f'<div class="trend-field"><span class="block-label">{escape(label)}</span>'
+        f'<div class="segmented">{"".join(controls)}</div></div>'
+    )
+
+
 def _manual_judgment() -> str:
     return "当前不做强动作，先补齐关键证据。"
-
-
-def _manual_gaps(
-    *, has_profit: bool, has_sku_mix: bool, has_recent_actions: bool
-) -> list[GapItem]:
-    gaps = []
-    if not has_profit:
-        gaps.append(
-            GapItem(
-                field="profit",
-                reason="利润未知，不能判断是否继续烧、放量或提投产。",
-            )
-        )
-    if not has_sku_mix:
-        gaps.append(
-            GapItem(
-                field="sku_mix",
-                reason="SKU 成交结构缺失，不能判断低价 SKU 或主销 SKU 是否被影响。",
-            )
-        )
-    if not has_recent_actions:
-        gaps.append(
-            GapItem(
-                field="recent_actions",
-                reason="最近操作记录缺失，不能判断变化是否由人为动作造成。",
-            )
-        )
-    return gaps
 
 
 def _form_value(

@@ -43,15 +43,16 @@
 | 21 知识问题路由与检索 | done | 将运营现象路由到真实知识库主题，并按 SOP/Skill/稳定逻辑/时效规则排序 | `uv run pytest tests/commerce_one -q` 显示 42 passed；真实案例召回 SK-04、SK-03、SK-09、SK-01 | 不需要用户提供材料 |
 | 22 Decision Card 真实知识依据 | done | 将检索到的真实 SOP/Skill/稳定逻辑作为判断卡依据，并显示命中词与源文件路径 | `uv run pytest tests/commerce_one -q` 显示 43 passed；Browser 验证行动卡显示 SK-04、SK-03、SK-09、SK-01 依据底账 | 不需要用户提供材料 |
 | 23 手动经营现象输入闭环 | done | 在工作台录入经营现象，提交后检索真实知识库并生成 decision card | `uv run pytest tests/commerce_one -q` 显示 45 passed；Browser 提交真实风格案例后生成行动卡和 SK-04/SK-03/SK-09/SK-01 依据 | 不需要用户提供材料 |
+| 24 结构化快速诊断条 | done | 将核心指标、经营边界、竞品变化和最近动作同屏录入，并编译成 Evidence/Gap/知识检索 | `uv run pytest tests/commerce_one -q` 显示 47 passed；Browser 在 1280px 与 390px 验证无横向溢出，真实召回 SK-04、SK-09、SK-01、SOP-05 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`手动经营现象输入闭环完成`
+当前节点：`结构化快速诊断条完成`
 
-目标：让你不用写代码或导入表格，也能先把一个运营问题录入系统并生成可追溯行动卡。
+目标：让高频经营判断不再依赖一段模糊自由文本，而是用可比较、可复盘的结构化证据生成行动卡。
 
-当前状态：首页已有输入区；POST `/decision-cards` 会解析现象、证据状态，检索本地知识库，保存 decision card 并回到工作台。
+当前状态：首页采用方案 A 快速诊断条；结构化编译器统一生成检索文本、Evidence、Gap 和 RuleGuardInput，POST 后保存并展示行动卡。
 
-下一步：把自由文本现象拆成更稳定的结构化指标输入，减少误判和漏填。
+下一步：实现首批组合诊断规则，使“点击率稳定 + 转化率下降 + 竞品降价 + 最近提投产”等组合得到更具体的正面判断。
 
 是否需要用户提供材料：不需要用户提供材料。
