@@ -35,6 +35,7 @@ def test_build_dashboard_summary_reports_fact_store_counts(tmp_path):
             "staging_rows": 1,
             "product_snapshots": 1,
             "backend_metrics": 0,
+            "sku_snapshots": 0,
         },
         "recent_products": [
             {

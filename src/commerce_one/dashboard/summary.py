@@ -22,6 +22,7 @@ def build_dashboard_summary(conn: sqlite3.Connection) -> DashboardSummary:
         "staging_rows": _count(conn, "staging_rows"),
         "product_snapshots": _count(conn, "product_snapshots"),
         "backend_metrics": _count(conn, "backend_metrics"),
+        "sku_snapshots": _count(conn, "sku_snapshots"),
     }
     recent_products = [
         {

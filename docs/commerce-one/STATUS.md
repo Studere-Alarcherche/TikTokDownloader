@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`backend canonical 晋升完成`
+当前节点：`SKU canonical 晋升完成`
 
-上一节点：`HTML cockpit 读取 summary JSON`
+上一节点：`backend canonical 晋升`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 19 passed
+# 21 passed
 ```
 
 ## 已完成
@@ -30,12 +30,13 @@ uv run pytest tests/commerce_one -q
 - CLI import-market command。
 - HTML summary JSON reader。
 - backend canonical promotion。
+- SKU canonical promotion。
 
 ## 下一步
 
 下一阶段建议：
 
-- 再进入 SKU/评论 canonical 晋升。
+- 再进入评论 canonical 晋升。
 - 或接入真实 CSV 样本，校准字段映射。
 
 ## 阻塞

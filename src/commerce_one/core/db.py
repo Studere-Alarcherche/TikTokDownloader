@@ -89,6 +89,18 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           roi text,
           created_at text not null default current_timestamp
         );
+
+        create table if not exists sku_snapshots (
+          id integer primary key autoincrement,
+          source_staging_row_id integer not null references staging_rows(id),
+          sku_label text not null,
+          size text,
+          sheets_count text,
+          gsm text,
+          sku_price text not null,
+          stock_text text,
+          created_at text not null default current_timestamp
+        );
         """
     )
     conn.commit()
