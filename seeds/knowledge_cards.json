@@ -1,0 +1,153 @@
+[
+  {
+    "id": "K-R08-001",
+    "source_report": "R-08",
+    "title": "先有诊断，后有动作",
+    "problem_type": "action_decision",
+    "principle": "操作不是对指标变化的条件反射，而是验证原因假设的实验。动作必须有阶段、证据、损失上限和回退方案。",
+    "forbidden_outputs": [
+      "看到掉量就直接降投产",
+      "看到点击下降就直接换图",
+      "看到订单下降就直接判定链接衰败"
+    ],
+    "required_evidence": [
+      "当前阶段",
+      "变化持续时间",
+      "利润",
+      "最近操作",
+      "竞品或行业变化"
+    ],
+    "suggested_output_slot": [
+      "判断",
+      "缺口",
+      "禁止",
+      "回看"
+    ],
+    "citation_text": "先有诊断，后有动作；动作必须有阶段、证据、损失上限和回退方案。",
+    "source_path": "docs/R-08.md"
+  },
+  {
+    "id": "K-R08-002",
+    "source_report": "R-08",
+    "title": "一次只验证一个主要变量",
+    "problem_type": "action_decision",
+    "principle": "运营动作应当验证一个主要假设。多个变量同时变化会让结果无法归因，后续复盘失去价值。",
+    "forbidden_outputs": [
+      "同时建议改图、改价、改 SKU、调投产",
+      "不说明主要变量就建议操作"
+    ],
+    "required_evidence": [
+      "主要变量",
+      "观察口径",
+      "回退条件"
+    ],
+    "suggested_output_slot": [
+      "动作",
+      "禁止",
+      "回看"
+    ],
+    "citation_text": "动作必须服务于一个可验证的原因假设。",
+    "source_path": "docs/R-08.md"
+  },
+  {
+    "id": "K-R05-001",
+    "source_report": "R-05",
+    "title": "不能只看单项指标下结论",
+    "problem_type": "data_diagnosis",
+    "principle": "数据诊断必须同时看规模、效率、结构、利润和时间，不能把单项指标变化直接当成结论。",
+    "forbidden_outputs": [
+      "只根据曝光下降判断链接衰败",
+      "只根据点击率下降判断主图问题",
+      "只根据转化率下降判断价格问题"
+    ],
+    "required_evidence": [
+      "曝光",
+      "点击率",
+      "转化率",
+      "订单",
+      "SKU 成交结构",
+      "利润",
+      "时间窗口"
+    ],
+    "suggested_output_slot": [
+      "证据",
+      "缺口",
+      "依据"
+    ],
+    "citation_text": "数据诊断不能只看单项指标，要看规模、效率、结构、利润和时间。",
+    "source_path": "docs/R-05.md"
+  },
+  {
+    "id": "K-R07-001",
+    "source_report": "R-07",
+    "title": "先判断阶段，再决定动作",
+    "problem_type": "stage_judgment",
+    "principle": "同一个动作在不同链接阶段可能产生相反结果。先判断链接阶段，再决定是否放量、提投产、修承接或停止。",
+    "forbidden_outputs": [
+      "不判断阶段就建议放量",
+      "不判断阶段就建议洗链接"
+    ],
+    "required_evidence": [
+      "链接阶段",
+      "持续时间",
+      "历史峰值",
+      "最近动作"
+    ],
+    "suggested_output_slot": [
+      "判断",
+      "动作",
+      "禁止"
+    ],
+    "citation_text": "阶段判断错误，同一个动作也会在错误时间产生错误结果。",
+    "source_path": "docs/R-07.md"
+  },
+  {
+    "id": "K-R04-001",
+    "source_report": "R-04",
+    "title": "能花钱不等于能盈利",
+    "problem_type": "profit_boundary",
+    "principle": "投放、放量和提投产必须受利润边界约束。利润未知时，只能判断是否补证据，不能建议扩大投入。",
+    "forbidden_outputs": [
+      "利润未知时建议继续烧",
+      "利润未知时建议放量",
+      "利润未知时建议提投产"
+    ],
+    "required_evidence": [
+      "单笔利润",
+      "SKU 利润",
+      "投产",
+      "退款或售后变化"
+    ],
+    "suggested_output_slot": [
+      "缺口",
+      "禁止",
+      "回看"
+    ],
+    "citation_text": "能出单不等于能盈利，动作必须受利润边界约束。",
+    "source_path": "docs/R-04.md"
+  },
+  {
+    "id": "K-R09-001",
+    "source_report": "R-09",
+    "title": "链接判断服务于店铺资源系统",
+    "problem_type": "portfolio_decision",
+    "principle": "做店不是只把单条链接打爆，而是持续筛选商品、验证链接、归拢资源并守住利润。",
+    "forbidden_outputs": [
+      "只围绕单条链接给无限加码建议",
+      "忽略店铺资源分层"
+    ],
+    "required_evidence": [
+      "链接层级",
+      "店铺资源位置",
+      "利润贡献",
+      "替代链接或候选品"
+    ],
+    "suggested_output_slot": [
+      "判断",
+      "动作",
+      "依据"
+    ],
+    "citation_text": "经营系统要持续筛选商品、验证链接、归拢资源并守住利润。",
+    "source_path": "docs/R-09.md"
+  }
+]

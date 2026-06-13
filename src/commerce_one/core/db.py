@@ -101,6 +101,20 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           stock_text text,
           created_at text not null default current_timestamp
         );
+
+        create table if not exists knowledge_cards (
+          id text primary key,
+          source_report text not null,
+          title text not null,
+          problem_type text not null,
+          principle text not null,
+          forbidden_outputs_json text not null default '[]',
+          required_evidence_json text not null default '[]',
+          suggested_output_slot_json text not null default '[]',
+          citation_text text not null default '',
+          source_path text not null default '',
+          updated_at text not null default current_timestamp
+        );
         """
     )
     conn.commit()

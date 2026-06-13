@@ -117,3 +117,25 @@ K-R04-001：能花钱不等于能盈利
 ```
 
 这不是回避，是边界判断。
+
+## Knowledge Cards 第一版
+
+知识卡不追求覆盖全文，先覆盖最常触发的判断边界：
+
+- `action_decision`：是否能动、怎么动、不该怎么动。
+- `data_diagnosis`：指标变化如何解释，缺什么不能下结论。
+- `stage_judgment`：当前阶段决定动作边界。
+- `profit_boundary`：利润未知时禁止强投入。
+- `portfolio_decision`：单链接判断要回到店铺资源系统。
+
+当前 seed 文件：
+
+```text
+seeds/knowledge_cards.json
+```
+
+工程原则：
+
+- 先人工维护 seed，不让 AI 自动改写 R-01 到 R-09。
+- Judgment Layer 调用知识卡，不直接把长文塞进 prompt。
+- 网页展示知识卡标题和摘要，不展示长篇原文。

@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`Judgment Layer rule_guard 完成`
+当前节点：`knowledge_cards 种子与查询完成`
 
-上一节点：`Judgment Layer 架构纠偏`
+上一节点：`Judgment Layer rule_guard 完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 27 passed
+# 30 passed
 ```
 
 ## 已完成
@@ -39,13 +39,18 @@ uv run pytest tests/commerce_one -q
   - 样本周期不足时禁止洗链接等强动作。
   - 多变量动作标记高风险。
   - 动作缺回看或回退条件时标记不可执行。
+- knowledge_cards 最小闭环：
+  - `knowledge_cards` SQLite 表。
+  - `seeds/knowledge_cards.json` 初始判断依据卡。
+  - `import_knowledge_cards` 幂等导入。
+  - `query_knowledge_cards` 按 `problem_type` 查询。
 
 ## 下一步
 
 下一阶段建议：
 
-- 实现 `knowledge_cards` 种子与查询。
-- 再实现 `decision_card` schema。
+- 实现 `decision_card` schema。
+- 把 rule_guard 结果和 knowledge_cards 依据接到 decision card。
 - 暂停继续堆数据表，避免系统变成 BI。
 
 ## 阻塞

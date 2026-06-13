@@ -36,15 +36,16 @@
 | 14 backend 晋升 | done | 后台 CSV staging rows 晋升到 backend_metrics | `uv run pytest tests/commerce_one -q` 显示 19 passed | 不需要用户提供材料 |
 | 15 SKU 晋升 | done | SKU CSV staging rows 晋升到 sku_snapshots | `uv run pytest tests/commerce_one -q` 显示 21 passed | 不需要用户提供材料 |
 | 16 Judgment Layer rule_guard | done | 把“证据不足不能强动作”的经营边界做成可测试护栏 | `uv run pytest tests/commerce_one -q` 显示 27 passed | 不需要用户提供材料 |
+| 17 knowledge_cards | done | 把 R-01 到 R-09 的判断原则编译成可调用依据卡 | `uv run pytest tests/commerce_one -q` 显示 30 passed | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`Judgment Layer rule_guard 完成`
+当前节点：`knowledge_cards 种子与查询完成`
 
-目标：先把系统差异化固定在“判断边界”和“动作风控”，避免继续变成普通数据分析 App。
+目标：让 Judgment Layer 调用短小知识卡，而不是每次读取长文或做知识库问答。
 
-当前状态：`evaluate_actions(context, actions)` 已能拦截缺利润、缺 SKU 成交结构、缺最近动作、短样本和多变量动作风险。
+当前状态：`seeds/knowledge_cards.json` 可导入 `knowledge_cards` 表，并按 `problem_type` 查询行动判断依据。
 
-下一步：实现 `knowledge_cards` 种子与按问题类型查询，再接 `decision_card` schema。
+下一步：实现 `decision_card` schema，把正面判断、证据、缺口、动作、禁止、回看、依据固定成结构化输出。
 
 是否需要用户提供材料：不需要用户提供材料。
