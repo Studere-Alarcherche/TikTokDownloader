@@ -33,15 +33,16 @@
 | 11 Dashboard 读取事实库 | done | 让 cockpit 读取 SQLite 中的真实 staging/canonical 数据 | `uv run pytest tests/commerce_one -q` 显示 16 passed | 不需要用户提供材料 |
 | 12 CLI + summary JSON | done | 一条命令导入 market CSV、晋升、输出 summary JSON | `uv run pytest tests/commerce_one -q` 显示 17 passed | 不需要用户提供材料 |
 | 13 HTML summary 读取 | done | HTML cockpit 可本地读取 summary JSON 并展示计数和最近商品 | HTMLParser OK；CLI summary JSON 验证通过 | 不需要用户提供材料 |
+| 14 backend 晋升 | done | 后台 CSV staging rows 晋升到 backend_metrics | `uv run pytest tests/commerce_one -q` 显示 19 passed | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`HTML summary 读取完成`
+当前节点：`backend canonical 晋升完成`
 
-目标：让用户能把 CLI 生成的 summary JSON 载入 HTML cockpit 查看。
+目标：让后台经营数据进入 canonical 层，后续可和市场商品做联动。
 
-当前状态：`commerce-one-design.html` 已有 summary JSON 文件选择器，能显示 counts 和 recent_products。
+当前状态：`promote_backend_rows(conn, source_name)` 已能把 backend staging rows 写入 `backend_metrics`，并跳过缺日期行。
 
-下一步：建议接入真实 CSV 样本，或扩展 SKU/评论/后台 canonical 晋升。
+下一步：建议扩展 SKU 或评论 canonical 晋升。
 
 是否需要用户提供材料：不需要用户提供材料。

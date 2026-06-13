@@ -76,6 +76,19 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           product_url text,
           created_at text not null default current_timestamp
         );
+
+        create table if not exists backend_metrics (
+          id integer primary key autoincrement,
+          source_staging_row_id integer not null references staging_rows(id),
+          metric_date text not null,
+          impressions text,
+          clicks text,
+          visitors text,
+          orders text,
+          gmv text,
+          roi text,
+          created_at text not null default current_timestamp
+        );
         """
     )
     conn.commit()
