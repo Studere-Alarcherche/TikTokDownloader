@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`SKU canonical 晋升完成`
+当前节点：`Judgment Layer rule_guard 完成`
 
-上一节点：`backend canonical 晋升`
+上一节点：`Judgment Layer 架构纠偏`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 21 passed
+# 27 passed
 ```
 
 ## 已完成
@@ -31,13 +31,22 @@ uv run pytest tests/commerce_one -q
 - HTML summary JSON reader。
 - backend canonical promotion。
 - SKU canonical promotion。
+- Judgment Layer 方向文档。
+- rule_guard 最小护栏：
+  - 缺利润时禁止强投放动作。
+  - 缺 SKU 成交结构时禁止判断低价 SKU 污染。
+  - 缺最近操作记录时禁止归因人为动作。
+  - 样本周期不足时禁止洗链接等强动作。
+  - 多变量动作标记高风险。
+  - 动作缺回看或回退条件时标记不可执行。
 
 ## 下一步
 
 下一阶段建议：
 
-- 再进入评论 canonical 晋升。
-- 或接入真实 CSV 样本，校准字段映射。
+- 实现 `knowledge_cards` 种子与查询。
+- 再实现 `decision_card` schema。
+- 暂停继续堆数据表，避免系统变成 BI。
 
 ## 阻塞
 
@@ -45,4 +54,4 @@ uv run pytest tests/commerce_one -q
 
 ## 是否需要用户输入
 
-暂时不需要。若要校准真实拼多多/后台字段，需要用户提供真实 CSV 样本。
+暂时不需要。当前先用你提供的判断原则做工程化护栏。

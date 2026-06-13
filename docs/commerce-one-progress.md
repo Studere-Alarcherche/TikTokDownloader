@@ -35,15 +35,16 @@
 | 13 HTML summary 读取 | done | HTML cockpit 可本地读取 summary JSON 并展示计数和最近商品 | HTMLParser OK；CLI summary JSON 验证通过 | 不需要用户提供材料 |
 | 14 backend 晋升 | done | 后台 CSV staging rows 晋升到 backend_metrics | `uv run pytest tests/commerce_one -q` 显示 19 passed | 不需要用户提供材料 |
 | 15 SKU 晋升 | done | SKU CSV staging rows 晋升到 sku_snapshots | `uv run pytest tests/commerce_one -q` 显示 21 passed | 不需要用户提供材料 |
+| 16 Judgment Layer rule_guard | done | 把“证据不足不能强动作”的经营边界做成可测试护栏 | `uv run pytest tests/commerce_one -q` 显示 27 passed | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`SKU canonical 晋升完成`
+当前节点：`Judgment Layer rule_guard 完成`
 
-目标：让 SKU 规格和价格进入 canonical 层，后续可计算标准化价格和 SKU 变化。
+目标：先把系统差异化固定在“判断边界”和“动作风控”，避免继续变成普通数据分析 App。
 
-当前状态：`promote_sku_rows(conn, source_name)` 已能把 SKU staging rows 写入 `sku_snapshots`，并跳过缺价格行。
+当前状态：`evaluate_actions(context, actions)` 已能拦截缺利润、缺 SKU 成交结构、缺最近动作、短样本和多变量动作风险。
 
-下一步：建议扩展评论 canonical 晋升。
+下一步：实现 `knowledge_cards` 种子与按问题类型查询，再接 `decision_card` schema。
 
 是否需要用户提供材料：不需要用户提供材料。
