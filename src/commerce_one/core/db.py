@@ -115,6 +115,15 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           source_path text not null default '',
           updated_at text not null default current_timestamp
         );
+
+        create table if not exists decision_cards (
+          id text primary key,
+          target_id text not null,
+          own_link_id text not null,
+          problem_type text not null,
+          payload_json text not null,
+          created_at text not null default current_timestamp
+        );
         """
     )
     conn.commit()

@@ -139,3 +139,39 @@ seeds/knowledge_cards.json
 - 先人工维护 seed，不让 AI 自动改写 R-01 到 R-09。
 - Judgment Layer 调用知识卡，不直接把长文塞进 prompt。
 - 网页展示知识卡标题和摘要，不展示长篇原文。
+
+## Decision Card 第一版
+
+第一版判断卡先固定结构，不追求智能生成。
+
+固定输出顺序：
+
+```text
+判断
+证据
+缺口
+动作
+禁止
+回看
+依据
+```
+
+工程输入：
+
+- 人工或规则给出的正面判断文本。
+- Evidence Layer 摘要。
+- 缺口列表。
+- ProposedAction 列表。
+- RuleGuardInput。
+- KnowledgeCard 列表。
+
+工程输出：
+
+- `DecisionCard.as_dict()`：供 CLI、Web App、未来 AI 叙述层使用。
+- `decision_cards.payload_json`：可持久化、可复盘。
+
+当前原则：
+
+- `rule_guard` 不通过时，推荐动作自动收缩为“先补齐关键证据”。
+- knowledge cards 放在依据区，不抢占判断区。
+- 判断卡先回答“怎么办”，再解释“依据是什么”。

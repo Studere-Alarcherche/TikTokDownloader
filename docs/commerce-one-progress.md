@@ -37,15 +37,16 @@
 | 15 SKU 晋升 | done | SKU CSV staging rows 晋升到 sku_snapshots | `uv run pytest tests/commerce_one -q` 显示 21 passed | 不需要用户提供材料 |
 | 16 Judgment Layer rule_guard | done | 把“证据不足不能强动作”的经营边界做成可测试护栏 | `uv run pytest tests/commerce_one -q` 显示 27 passed | 不需要用户提供材料 |
 | 17 knowledge_cards | done | 把 R-01 到 R-09 的判断原则编译成可调用依据卡 | `uv run pytest tests/commerce_one -q` 显示 30 passed | 不需要用户提供材料 |
+| 18 decision_card schema | done | 把判断、证据、缺口、动作、禁止、回看、依据固定成结构化输出 | `uv run pytest tests/commerce_one -q` 显示 33 passed | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`knowledge_cards 种子与查询完成`
+当前节点：`decision_card schema 完成`
 
-目标：让 Judgment Layer 调用短小知识卡，而不是每次读取长文或做知识库问答。
+目标：让系统能先给正面判断，再给依据，并把 rule_guard 结果写进行动卡。
 
-当前状态：`seeds/knowledge_cards.json` 可导入 `knowledge_cards` 表，并按 `problem_type` 查询行动判断依据。
+当前状态：`build_decision_card` 已能接入 `rule_guard` 和 `knowledge_cards`，输出固定 section order，并保存到 `decision_cards` 表。
 
-下一步：实现 `decision_card` schema，把正面判断、证据、缺口、动作、禁止、回看、依据固定成结构化输出。
+下一步：做本地 Web App 的行动卡渲染页，先显示最近 decision_cards。
 
 是否需要用户提供材料：不需要用户提供材料。
