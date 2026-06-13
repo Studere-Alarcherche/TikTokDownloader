@@ -1,0 +1,94 @@
+from fastapi.testclient import TestClient
+
+from commerce_one.core.db import connect, initialize_schema
+from commerce_one.judgment.decision_card import (
+    DecisionCardInput,
+    EvidenceItem,
+    GapItem,
+    build_decision_card,
+    save_decision_card,
+)
+from commerce_one.judgment.rule_guard import ProposedAction, RuleGuardInput
+from commerce_one.knowledge.cards import KnowledgeCard
+from commerce_one.web.app import create_app
+
+
+def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="pdd_bbq_paper",
+            own_link_id="link-a",
+            problem_type="action_decision",
+            judgment="当前更像价格/SKU 承接压力，不优先判断主图问题。",
+            evidence=[
+                EvidenceItem(
+                    source="backend_metrics",
+                    summary="点击率稳定但转化率下降。",
+                )
+            ],
+            gaps=[
+                GapItem(
+                    field="sku_mix",
+                    reason="缺 SKU 成交结构，不能判断低价 SKU 是否污染。",
+                )
+            ],
+            proposed_actions=[
+                ProposedAction(
+                    action_type="scale_spend",
+                    text="继续烧并放量",
+                    primary_variable="ad_spend",
+                    observation_window="48h",
+                    rollback_condition="roi drops",
+                )
+            ],
+            rule_context=RuleGuardInput(
+                has_profit=False,
+                has_sku_mix=False,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[
+                KnowledgeCard(
+                    id="K-R08-001",
+                    source_report="R-08",
+                    title="先有诊断，后有动作",
+                    problem_type="action_decision",
+                    principle="动作必须有阶段、证据、损失上限和回退方案。",
+                    forbidden_outputs=[],
+                    required_evidence=[],
+                    suggested_output_slot=[],
+                    citation_text="先诊断后动作。",
+                    source_path="docs/R-08.md",
+                )
+            ],
+            review_after_hours=48,
+        )
+    )
+
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "当前更像价格/SKU 承接压力，不优先判断主图问题。" in response.text
+    assert "当前不该做强动作，先补齐关键证据。" in response.text
+    assert "K-R08-001" in response.text
+    assert "scale_spend" in response.text
+    assert "BI" not in response.text
+
+
+def test_home_page_uses_industrial_design_tokens(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "#0B0C0A" in response.text
+    assert "IBM Plex Mono" in response.text
+    assert "#00E676" in response.text
+    assert "box-shadow" not in response.text

@@ -175,3 +175,25 @@ seeds/knowledge_cards.json
 - `rule_guard` 不通过时，推荐动作自动收缩为“先补齐关键证据”。
 - knowledge cards 放在依据区，不抢占判断区。
 - 判断卡先回答“怎么办”，再解释“依据是什么”。
+
+## Web App 第一版
+
+第一版本地页面只做一件事：显示最近的 `decision_cards`。
+
+启动方式：
+
+```bash
+COMMERCE_ONE_DB=/path/to/commerce-one.sqlite3 PYTHONPATH=src uv run uvicorn commerce_one.web.server:app --host 127.0.0.1 --port 8765
+```
+
+页面结构：
+
+- 标题：`commerce-one 行动卡`。
+- 计数：当前展示的 `decision_cards` 数量。
+- 行动卡：按判断、证据、缺口、动作、禁止、回看、依据七段展示。
+
+设计边界：
+
+- 页面不是 BI 看板。
+- 页面不展示知识库全文。
+- 页面不造假数据；没有 decision card 时显示空状态。

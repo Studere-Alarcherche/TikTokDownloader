@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`decision_card schema 完成`
+当前节点：`本地 Web App 行动卡渲染完成`
 
-上一节点：`knowledge_cards 种子与查询完成`
+上一节点：`decision_card schema 完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 33 passed
+# 36 passed
 ```
 
 ## 已完成
@@ -49,13 +49,18 @@ uv run pytest tests/commerce_one -q
   - 固定输出顺序：判断、证据、缺口、动作、禁止、回看、依据。
   - `build_decision_card` 接入 `rule_guard` 和 `knowledge_cards`。
   - `save_decision_card` 保存结构化 JSON payload。
+- 本地 Web App 行动卡渲染：
+  - FastAPI 入口 `commerce_one.web.server:app`。
+  - 首页读取最近 `decision_cards`。
+  - 页面按判断、证据、缺口、动作、禁止、回看、依据渲染。
+  - Industrial 风格：黑底、等宽字体、1px 边框、绿色信号色。
 
 ## 下一步
 
 下一阶段建议：
 
-- 做本地 Web App 的行动卡渲染页。
-- 先展示最近 decision_cards，不做复杂 BI。
+- 增加生成样例 decision card 的 CLI 或 fixture，方便真实试跑。
+- 再做行动卡详情页和复盘任务。
 - 暂停继续堆数据表，避免系统变成 BI。
 
 ## 阻塞
