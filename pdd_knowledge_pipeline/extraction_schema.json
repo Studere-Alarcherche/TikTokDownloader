@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documents"],
+  "properties": {
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "video_number",
+          "video_id",
+          "clarified_title",
+          "cleaned_transcript",
+          "key_questions",
+          "key_concepts",
+          "key_facts",
+          "reasoning_chain",
+          "quality"
+        ],
+        "properties": {
+          "video_number": {"type": "string"},
+          "video_id": {"type": "string"},
+          "clarified_title": {"type": "string"},
+          "cleaned_transcript": {"type": "string"},
+          "key_questions": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "key_concepts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "definition", "conditions", "boundaries"],
+              "properties": {
+                "name": {"type": "string"},
+                "definition": {"type": "string"},
+                "conditions": {"type": "string"},
+                "boundaries": {"type": "string"}
+              }
+            }
+          },
+          "key_facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["statement", "kind", "caveat"],
+              "properties": {
+                "statement": {"type": "string"},
+                "kind": {
+                  "type": "string",
+                  "enum": ["观察事实", "操作规则", "指标关系", "平台机制说法", "案例经验"]
+                },
+                "caveat": {"type": "string"}
+              }
+            }
+          },
+          "reasoning_chain": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "quality": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["status", "uncertain_terms", "notes"],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["可用", "需人工复核", "建议重新转写", "排除"]
+              },
+              "uncertain_terms": {
+                "type": "array",
+                "items": {"type": "string"}
+              },
+              "notes": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  }
+}
