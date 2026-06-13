@@ -164,3 +164,60 @@ status: "可复用SOP"
     payload = response.json()
     assert payload["route"]["topics"] == ["数据诊断"]
     assert payload["results"][0]["title"] == "数据诊断｜可复用SOP"
+
+
+def test_home_page_renders_decision_input_form(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert '<form method="post" action="/decision-cards">' in response.text
+    assert 'name="phenomenon"' in response.text
+    assert 'name="has_profit"' in response.text
+    assert 'name="has_sku_mix"' in response.text
+    assert 'name="has_recent_actions"' in response.text
+
+
+def test_post_decision_card_creates_card_with_local_knowledge_basis(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    knowledge_root = tmp_path / "知识库"
+    skill_dir = knowledge_root / "04-Skills"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SK-04-数据诊断.md").write_text(
+        """---
+title: "数据诊断"
+topic: "数据诊断"
+status: "规范化电商 Skill"
+---
+# 数据诊断
+
+曝光、点击率、转化率、订单需要联动判断。
+""",
+        encoding="utf-8",
+    )
+
+    client = TestClient(create_app(db_path, knowledge_root=knowledge_root))
+    response = client.post(
+        "/decision-cards",
+        data={
+            "target_id": "bbq-paper",
+            "own_link_id": "link-a",
+            "phenomenon": "近3天曝光下降，点击率稳定，转化率下降，利润未知",
+            "has_recent_actions": "on",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+
+    home = client.get("/")
+    assert "bbq-paper / link-a" in home.text
+    assert "当前不做强动作，先补齐关键证据。" in home.text
+    assert "利润未知，不能判断是否继续烧、放量或提投产。" in home.text
+    assert "SKU 成交结构缺失，不能判断低价 SKU 或主销 SKU 是否被影响。" in home.text
+    assert "SK-04 数据诊断" in home.text

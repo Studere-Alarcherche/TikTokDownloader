@@ -42,15 +42,16 @@
 | 20 真实运营知识库连接 | done | 将现有 Obsidian 方法论/SOP/Skills/稳定逻辑/平台规则接入只读索引 | `uv run pytest tests/commerce_one -q` 显示 39 passed；实际同步并去重 123 份文档 | 不需要用户提供材料 |
 | 21 知识问题路由与检索 | done | 将运营现象路由到真实知识库主题，并按 SOP/Skill/稳定逻辑/时效规则排序 | `uv run pytest tests/commerce_one -q` 显示 42 passed；真实案例召回 SK-04、SK-03、SK-09、SK-01 | 不需要用户提供材料 |
 | 22 Decision Card 真实知识依据 | done | 将检索到的真实 SOP/Skill/稳定逻辑作为判断卡依据，并显示命中词与源文件路径 | `uv run pytest tests/commerce_one -q` 显示 43 passed；Browser 验证行动卡显示 SK-04、SK-03、SK-09、SK-01 依据底账 | 不需要用户提供材料 |
+| 23 手动经营现象输入闭环 | done | 在工作台录入经营现象，提交后检索真实知识库并生成 decision card | `uv run pytest tests/commerce_one -q` 显示 45 passed；Browser 提交真实风格案例后生成行动卡和 SK-04/SK-03/SK-09/SK-01 依据 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`Decision Card 真实知识依据接入完成`
+当前节点：`手动经营现象输入闭环完成`
 
-目标：让最终行动卡不是“凭空回答”，而是带上本地知识库的依据、命中原因和来源路径。
+目标：让你不用写代码或导入表格，也能先把一个运营问题录入系统并生成可追溯行动卡。
 
-当前状态：`DecisionCardInput` 已接收 `RetrievedKnowledge`；Web 行动卡将依据区改成横跨底账，避免长路径挤压关键执行区。
+当前状态：首页已有输入区；POST `/decision-cards` 会解析现象、证据状态，检索本地知识库，保存 decision card 并回到工作台。
 
-下一步：增加用户输入表单，把现象、指标、利润、SKU 结构和最近动作组织成可诊断输入。
+下一步：把自由文本现象拆成更稳定的结构化指标输入，减少误判和漏填。
 
 是否需要用户提供材料：不需要用户提供材料。

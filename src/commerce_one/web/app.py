@@ -3,14 +3,23 @@ from __future__ import annotations
 from html import escape
 import json
 from pathlib import Path
+from urllib.parse import parse_qs
 import re
 import sqlite3
 from typing import Any
 
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from commerce_one.core.db import connect, initialize_schema
+from commerce_one.judgment.decision_card import (
+    DecisionCardInput,
+    EvidenceItem,
+    GapItem,
+    build_decision_card,
+    save_decision_card,
+)
+from commerce_one.judgment.rule_guard import RuleGuardInput
 from commerce_one.knowledge.local_library import (
     list_knowledge_layer_counts,
     sync_local_knowledge,
@@ -47,6 +56,50 @@ def create_app(
             "route": route_problem(q).as_dict(),
             "results": [result.as_dict() for result in results],
         }
+
+    @app.post("/decision-cards")
+    async def create_decision_card(
+        request: Request,
+    ) -> RedirectResponse:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        target_id = _form_value(form, "target_id", "manual")
+        own_link_id = _form_value(form, "own_link_id", "link")
+        phenomenon = _form_value(form, "phenomenon", "")
+        has_profit = "has_profit" in form
+        has_sku_mix = "has_sku_mix" in form
+        has_recent_actions = "has_recent_actions" in form
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            if app.state.knowledge_root:
+                sync_local_knowledge(conn, app.state.knowledge_root)
+            retrieved_knowledge = retrieve_knowledge(conn, query=phenomenon, limit=4)
+            card = build_decision_card(
+                DecisionCardInput(
+                    target_id=target_id,
+                    own_link_id=own_link_id,
+                    problem_type="manual_diagnosis",
+                    judgment=_manual_judgment(),
+                    evidence=[
+                        EvidenceItem(source="manual_input", summary=phenomenon)
+                    ],
+                    gaps=_manual_gaps(
+                        has_profit=has_profit,
+                        has_sku_mix=has_sku_mix,
+                        has_recent_actions=has_recent_actions,
+                    ),
+                    proposed_actions=[],
+                    rule_context=RuleGuardInput(
+                        has_profit=has_profit,
+                        has_sku_mix=has_sku_mix,
+                        has_recent_actions=has_recent_actions,
+                    ),
+                    knowledge_cards=[],
+                    review_after_hours=48,
+                    retrieved_knowledge=retrieved_knowledge,
+                )
+            )
+            save_decision_card(conn, card)
+        return RedirectResponse("/", status_code=303)
 
     return app
 
@@ -151,6 +204,62 @@ def render_decision_cards_page(
       color: var(--text);
       font-weight: 500;
     }}
+    .intake {{
+      display: grid;
+      gap: 12px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      padding: 14px;
+      margin-bottom: 14px;
+    }}
+    .intake-grid {{
+      display: grid;
+      grid-template-columns: 160px 160px 1fr;
+      gap: 10px;
+    }}
+    label {{
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }}
+    input,
+    textarea,
+    button {{
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 0;
+      background: #050604;
+      color: var(--text);
+      font: inherit;
+      padding: 9px 10px;
+    }}
+    textarea {{
+      min-height: 82px;
+      resize: vertical;
+    }}
+    .check-row {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }}
+    .check-row label {{
+      display: inline-flex;
+      grid-template-columns: none;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+    }}
+    input[type="checkbox"] {{
+      width: auto;
+    }}
+    button {{
+      width: auto;
+      color: var(--signal);
+      border-color: var(--signal);
+      cursor: pointer;
+    }}
     .cards {{
       display: grid;
       gap: 14px;
@@ -248,7 +357,9 @@ def render_decision_cards_page(
     }}
     @media (max-width: 960px) {{
       header,
-      .card-head {{
+      .card-head,
+      .knowledge-status,
+      .intake-grid {{
         grid-template-columns: 1fr;
       }}
       .section-grid {{
@@ -278,12 +389,79 @@ def render_decision_cards_page(
       <strong>{knowledge_status}</strong>
       <span>{knowledge_layers}</span>
     </section>
+    {_render_intake_form()}
     <div class="cards">
       {body}
     </div>
   </main>
 </body>
 </html>"""
+
+
+def _render_intake_form() -> str:
+    return """<section class="intake">
+<form method="post" action="/decision-cards">
+  <div class="intake-grid">
+    <label>对象
+      <input name="target_id" value="manual">
+    </label>
+    <label>链接
+      <input name="own_link_id" value="link-a">
+    </label>
+    <label>现象
+      <textarea name="phenomenon" required placeholder="近3天曝光下降，点击率稳定，转化率下降，竞品降价，利润未知"></textarea>
+    </label>
+  </div>
+  <div class="check-row">
+    <label><input type="checkbox" name="has_profit"> 已有利润</label>
+    <label><input type="checkbox" name="has_sku_mix"> 已有 SKU 成交结构</label>
+    <label><input type="checkbox" name="has_recent_actions"> 已有最近操作记录</label>
+    <button type="submit">生成行动卡</button>
+  </div>
+</form>
+</section>"""
+
+
+def _manual_judgment() -> str:
+    return "当前不做强动作，先补齐关键证据。"
+
+
+def _manual_gaps(
+    *, has_profit: bool, has_sku_mix: bool, has_recent_actions: bool
+) -> list[GapItem]:
+    gaps = []
+    if not has_profit:
+        gaps.append(
+            GapItem(
+                field="profit",
+                reason="利润未知，不能判断是否继续烧、放量或提投产。",
+            )
+        )
+    if not has_sku_mix:
+        gaps.append(
+            GapItem(
+                field="sku_mix",
+                reason="SKU 成交结构缺失，不能判断低价 SKU 或主销 SKU 是否被影响。",
+            )
+        )
+    if not has_recent_actions:
+        gaps.append(
+            GapItem(
+                field="recent_actions",
+                reason="最近操作记录缺失，不能判断变化是否由人为动作造成。",
+            )
+        )
+    return gaps
+
+
+def _form_value(
+    form: dict[str, list[str]], key: str, default: str = ""
+) -> str:
+    values = form.get(key)
+    if not values:
+        return default
+    value = values[0].strip()
+    return value if value else default
 
 
 def _render_card(card: dict[str, Any]) -> str:
