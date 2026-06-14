@@ -2,7 +2,9 @@ from commerce_one.core.db import connect, initialize_schema
 from commerce_one.judgment.answer_acceptance import (
     AnswerAcceptanceCase,
     AnswerAcceptanceExpectation,
+    DEFAULT_ANSWER_ACCEPTANCE_CASES,
     run_answer_acceptance_case,
+    run_answer_acceptance_cases,
 )
 from commerce_one.judgment.structured_input import StructuredDiagnosisInput
 
@@ -151,3 +153,62 @@ def test_answer_acceptance_fails_when_required_basis_layer_is_missing(tmp_path):
 
     assert result.passed is False
     assert "missing basis layers: guard" in result.errors
+
+
+def test_default_answer_acceptance_suite_covers_core_judgment_scenarios(tmp_path):
+    expected_case_ids = {
+        "heldout_price_sku_roi_mixed",
+        "heldout_conversion_pressure_not_image_first",
+        "heldout_traffic_drop_not_decay",
+        "heldout_ctr_drop_not_price_first",
+        "heldout_unclear_loss_with_orders_stays_conservative",
+    }
+
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        _insert_knowledge(
+            conn,
+            document_id="router-general",
+            layer="router",
+            title="经营问题路由",
+            topic="链接生命周期",
+            body="曝光、花费、点击率、转化率、订单、投产、亏损、竞品降价、SKU、主图都先进入经营诊断路由。",
+        )
+        _insert_knowledge(
+            conn,
+            document_id="pack-general",
+            layer="pack",
+            title="链接诊断包",
+            topic="链接生命周期",
+            body="链接诊断要区分掉量、衰败、承接压力、SKU、转化率、主图流量匹配、亏损有单和投产变化。",
+        )
+        _insert_knowledge(
+            conn,
+            document_id="guard-general",
+            layer="guard",
+            title="动作风险护栏",
+            topic="风险与经营边界",
+            body="利润未知时不要继续烧、放量或提投产；不要因为掉量直接判衰败；点击率或主图问题不能同时改图、改价、改 SKU、改投产。",
+        )
+        _insert_knowledge(
+            conn,
+            document_id="skill-general",
+            layer="skill",
+            title="拼多多链接诊断",
+            topic="数据诊断",
+            body="曝光、花费、点击率、转化率、订单、投产、SKU 结构、竞品变化和最近动作要联动判断。",
+        )
+        _insert_knowledge(
+            conn,
+            document_id="metric-general",
+            layer="metric",
+            title="指标联动口径",
+            topic="数据诊断",
+            body="曝光、点击率、转化率、订单、花费和投产必须联动，不用单项指标下结论。",
+        )
+        results = run_answer_acceptance_cases(conn, DEFAULT_ANSWER_ACCEPTANCE_CASES)
+
+    assert {
+        case.case_id for case in DEFAULT_ANSWER_ACCEPTANCE_CASES
+    } == expected_case_ids
+    assert all(result.passed for result in results)

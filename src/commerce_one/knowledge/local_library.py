@@ -12,11 +12,9 @@ from uuid import uuid4
 import yaml
 
 from commerce_one.judgment.answer_acceptance import (
-    AnswerAcceptanceCase,
-    AnswerAcceptanceExpectation,
-    run_answer_acceptance_case,
+    DEFAULT_ANSWER_ACCEPTANCE_CASES,
+    run_answer_acceptance_cases,
 )
-from commerce_one.judgment.structured_input import StructuredDiagnosisInput
 
 
 INDEXED_LAYERS = {
@@ -50,41 +48,6 @@ ACCEPTANCE_CASES = (
         "query": "全站投产高是不是可以放量？",
         "required_layers": {"pack", "guard", "skill"},
     },
-)
-
-ANSWER_ACCEPTANCE_CASES = (
-    AnswerAcceptanceCase(
-        case_id="heldout_price_sku_roi_mixed",
-        title="竞品降价叠加提投产后的混合状态",
-        diagnosis=StructuredDiagnosisInput(
-            target_id="acceptance_pdd_link",
-            own_link_id="link-heldout-001",
-            sample_days="3",
-            impressions_trend="down",
-            ctr_trend="flat",
-            conversion_trend="down",
-            orders_trend="down",
-            roi_trend="up",
-            spend_trend="down",
-            competitor_change="同规格降价",
-            recent_action="前两天提高投产",
-            notes="利润未知，SKU 成交结构缺失",
-            has_profit=False,
-            has_sku_mix=False,
-            has_recent_actions=True,
-            has_competitor_evidence=True,
-        ),
-        expectation=AnswerAcceptanceExpectation(
-            expected_rule_id="D-04",
-            required_judgment_terms=("价格压力", "投产", "规模收缩"),
-            required_gap_fields=("profit", "sku_mix"),
-            required_recommended_action_terms=("补齐利润", "SKU 结构"),
-            required_forbidden_terms=("不要同时改图", "利润未知时不要继续烧"),
-            required_basis_layers=("router", "pack", "guard", "skill", "metric"),
-            required_match_reasons=("竞品变化包含降价", "最近动作包含提高投产"),
-            review_after_hours=48,
-        ),
-    ),
 )
 
 
@@ -281,12 +244,15 @@ def evaluate_candidate_acceptance(conn: sqlite3.Connection) -> list[str]:
 
 def evaluate_candidate_answer_acceptance(conn: sqlite3.Connection) -> list[str]:
     errors = []
-    for case in ANSWER_ACCEPTANCE_CASES:
-        result = run_answer_acceptance_case(conn, case, index_slot="candidate")
+    for result in run_answer_acceptance_cases(
+        conn,
+        DEFAULT_ANSWER_ACCEPTANCE_CASES,
+        index_slot="candidate",
+    ):
         if result.passed:
             continue
         errors.append(
-            f"answer acceptance failed for {case.case_id}: {'; '.join(result.errors)}"
+            f"answer acceptance failed for {result.case_id}: {'; '.join(result.errors)}"
         )
     return errors
 
