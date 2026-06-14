@@ -23,6 +23,7 @@ from commerce_one.judgment.decision_review import (
     list_latest_decision_reviews,
     list_latest_rule_review_notes,
     list_rule_effect_report,
+    list_rule_revision_candidates,
     save_rule_review_note,
     save_decision_review,
 )
@@ -56,11 +57,13 @@ def create_app(
             rule_effect_report = attach_latest_rule_review_notes(
                 conn, rule_effect_report
             )
+            rule_revision_candidates = list_rule_revision_candidates(conn)
             knowledge_counts = list_knowledge_layer_counts(conn)
         return render_decision_cards_page(
             cards,
             knowledge_counts=knowledge_counts,
             rule_effect_report=rule_effect_report,
+            rule_revision_candidates=rule_revision_candidates,
         )
 
     @app.get("/knowledge/search")
@@ -246,9 +249,11 @@ def render_decision_cards_page(
     *,
     knowledge_counts: dict[str, int] | None = None,
     rule_effect_report: list[Any] | None = None,
+    rule_revision_candidates: list[Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
     rule_effect_report = rule_effect_report or []
+    rule_revision_candidates = rule_revision_candidates or []
     body = "\n".join(_render_card(card) for card in cards)
     if not body:
         body = '<section class="empty">暂无 decision cards。</section>'
@@ -342,6 +347,32 @@ def render_decision_cards_page(
       border: 1px solid var(--line);
       background: var(--panel);
       margin-bottom: 14px;
+    }}
+    .revision-candidates {{
+      border: 1px solid var(--line);
+      background: var(--panel);
+      margin-bottom: 14px;
+    }}
+    .revision-candidates-head {{
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+    }}
+    .revision-candidates-title {{
+      color: var(--signal);
+      font-size: 13px;
+    }}
+    .revision-candidates-note {{
+      color: var(--muted);
+      font-size: 12px;
+      text-align: right;
+    }}
+    .revision-candidates-empty {{
+      padding: 12px 14px;
+      color: var(--muted);
+      font-size: 13px;
     }}
     .rule-report-head {{
       display: grid;
@@ -652,6 +683,7 @@ def render_decision_cards_page(
       header,
       .card-head,
       .rule-report-head,
+      .revision-candidates-head,
       .knowledge-status,
       .identity-grid,
       .context-grid,
@@ -675,6 +707,9 @@ def render_decision_cards_page(
       .rule-report {{
         overflow-x: auto;
       }}
+      .revision-candidates {{
+        overflow-x: auto;
+      }}
     }}
   </style>
 </head>
@@ -689,6 +724,7 @@ def render_decision_cards_page(
       <span>{knowledge_layers}</span>
     </section>
     {_render_intake_form()}
+    {_render_rule_revision_candidates(rule_revision_candidates)}
     {_render_rule_effect_report(rule_effect_report)}
     <div class="cards">
       {body}
@@ -739,6 +775,47 @@ def _render_intake_form() -> str:
     <button type="submit">生成行动卡</button>
   </div>
 </form>
+</section>"""
+
+
+def _render_rule_revision_candidates(rows: list[Any]) -> str:
+    if not rows:
+        table = '<div class="revision-candidates-empty">暂无修订候选。</div>'
+    else:
+        body = "".join(
+            f"""<tr>
+  <td>{escape(str(_row_value(row, "rule_id")))}</td>
+  <td>{_row_value(row, "total_reviews")}</td>
+  <td>{_row_value(row, "improved_count")}</td>
+  <td>{_row_value(row, "worse_count")}</td>
+  <td>{_row_value(row, "inconclusive_count")}</td>
+  <td>{escape(str(_row_value(row, "sample_status")))}</td>
+  <td>{escape(str(_row_value(row, "note")))}</td>
+  <td>{escape(str(_row_value(row, "note_created_at")))}</td>
+</tr>"""
+            for row in rows
+        )
+        table = f"""<table class="rule-report-table">
+  <thead>
+    <tr>
+      <th>规则</th>
+      <th>回看数</th>
+      <th>改善</th>
+      <th>恶化</th>
+      <th>无法判断</th>
+      <th>状态</th>
+      <th>最新备注</th>
+      <th>标记时间</th>
+    </tr>
+  </thead>
+  <tbody>{body}</tbody>
+</table>"""
+    return f"""<section class="revision-candidates">
+  <div class="revision-candidates-head">
+    <div class="revision-candidates-title">修订候选</div>
+    <div class="revision-candidates-note">只读清单，不生成新规则</div>
+  </div>
+  {table}
 </section>"""
 
 

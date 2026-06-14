@@ -7,6 +7,7 @@ from commerce_one.judgment.decision_review import (
     list_latest_decision_reviews,
     list_latest_rule_review_notes,
     list_rule_effect_report,
+    list_rule_revision_candidates,
     save_rule_review_note,
     save_decision_review,
 )
@@ -260,3 +261,97 @@ def test_save_rule_review_note_rejects_empty_rule_id(tmp_path):
                     note="继续观察",
                 ),
             )
+
+
+def test_rule_revision_candidates_include_latest_revision_candidate(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        _insert_card_payload(
+            conn, "dc_d04_1", '{"id": "dc_d04_1", "diagnosis_rule_id": "D-04"}'
+        )
+        _insert_card_payload(
+            conn, "dc_d04_2", '{"id": "dc_d04_2", "diagnosis_rule_id": "D-04"}'
+        )
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_d04_1",
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_d04_2",
+                outcome="worse",
+                action_executed=True,
+            ),
+        )
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="revision_candidate",
+                note="规则候选修订",
+            ),
+        )
+
+        candidates = list_rule_revision_candidates(conn)
+
+    assert len(candidates) == 1
+    assert candidates[0].rule_id == "D-04"
+    assert candidates[0].total_reviews == 2
+    assert candidates[0].improved_count == 1
+    assert candidates[0].worse_count == 1
+    assert candidates[0].note == "规则候选修订"
+    assert candidates[0].sample_status == "样本不足"
+
+
+def test_rule_revision_candidates_exclude_rules_when_latest_note_changes_status(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="revision_candidate",
+                note="规则候选修订",
+            ),
+        )
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="continue_observing",
+                note="先继续观察",
+            ),
+        )
+
+        candidates = list_rule_revision_candidates(conn)
+
+    assert candidates == []
+
+
+def test_rule_revision_candidates_include_rules_without_review_rows(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-09",
+                review_status="revision_candidate",
+                note="新规则候选",
+            ),
+        )
+
+        candidates = list_rule_revision_candidates(conn)
+
+    assert len(candidates) == 1
+    assert candidates[0].rule_id == "D-09"
+    assert candidates[0].total_reviews == 0
+    assert candidates[0].improved_count == 0
+    assert candidates[0].unchanged_count == 0
+    assert candidates[0].worse_count == 0
+    assert candidates[0].inconclusive_count == 0
+    assert candidates[0].sample_status == "样本不足"

@@ -62,6 +62,19 @@ class RuleReviewNote:
     created_at: str
 
 
+@dataclass(frozen=True)
+class RuleRevisionCandidate:
+    rule_id: str
+    total_reviews: int
+    improved_count: int
+    unchanged_count: int
+    worse_count: int
+    inconclusive_count: int
+    sample_status: str
+    note: str
+    note_created_at: str
+
+
 def save_decision_review(
     conn: sqlite3.Connection, review_input: DecisionReviewInput
 ) -> str:
@@ -253,3 +266,77 @@ def list_latest_rule_review_notes(
             created_at=row["created_at"],
         )
     return latest
+
+
+def list_rule_revision_candidates(
+    conn: sqlite3.Connection,
+) -> list[RuleRevisionCandidate]:
+    rows = conn.execute(
+        """
+        with latest_notes as (
+          select
+            id,
+            rule_id,
+            review_status,
+            note,
+            created_at,
+            row_number() over (
+              partition by rule_id
+              order by created_at desc, rowid desc
+            ) as rn
+          from rule_review_notes
+        ),
+        review_counts as (
+          select
+            coalesce(
+              json_extract(decision_cards.payload_json, '$.diagnosis_rule_id'),
+              'D-00'
+            ) as rule_id,
+            count(*) as total_reviews,
+            sum(case when decision_reviews.outcome = 'improved' then 1 else 0 end)
+              as improved_count,
+            sum(case when decision_reviews.outcome = 'unchanged' then 1 else 0 end)
+              as unchanged_count,
+            sum(case when decision_reviews.outcome = 'worse' then 1 else 0 end)
+              as worse_count,
+            sum(case when decision_reviews.outcome = 'inconclusive' then 1 else 0 end)
+              as inconclusive_count
+          from decision_reviews
+          join decision_cards
+            on decision_cards.id = decision_reviews.decision_card_id
+          group by rule_id
+        )
+        select
+          latest_notes.rule_id,
+          coalesce(review_counts.total_reviews, 0) as total_reviews,
+          coalesce(review_counts.improved_count, 0) as improved_count,
+          coalesce(review_counts.unchanged_count, 0) as unchanged_count,
+          coalesce(review_counts.worse_count, 0) as worse_count,
+          coalesce(review_counts.inconclusive_count, 0) as inconclusive_count,
+          latest_notes.note,
+          latest_notes.created_at as note_created_at
+        from latest_notes
+        left join review_counts
+          on review_counts.rule_id = latest_notes.rule_id
+        where latest_notes.rn = 1
+          and latest_notes.review_status = 'revision_candidate'
+        order by latest_notes.created_at desc, latest_notes.rule_id asc
+        """
+    ).fetchall()
+
+    return [
+        RuleRevisionCandidate(
+            rule_id=row["rule_id"],
+            total_reviews=row["total_reviews"],
+            improved_count=row["improved_count"],
+            unchanged_count=row["unchanged_count"],
+            worse_count=row["worse_count"],
+            inconclusive_count=row["inconclusive_count"],
+            sample_status="样本不足"
+            if row["total_reviews"] < 5
+            else "可观察",
+            note=row["note"],
+            note_created_at=row["note_created_at"],
+        )
+        for row in rows
+    ]

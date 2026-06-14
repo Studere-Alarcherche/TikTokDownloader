@@ -123,6 +123,8 @@ def test_home_page_uses_industrial_design_tokens(tmp_path):
     assert "#00E676" in response.text
     assert "box-shadow" not in response.text
     assert "暂无规则回看数据。" in response.text
+    assert "修订候选" in response.text
+    assert "暂无修订候选。" in response.text
 
 
 def test_home_page_renders_rule_effect_report(tmp_path):
@@ -188,6 +190,58 @@ def test_home_page_renders_rule_effect_report(tmp_path):
     assert "需要补样本" in response.text
     assert "还不能判断 D-04 是否过宽" in response.text
     assert 'action="/rules/D-04/review-notes"' in response.text
+
+
+def test_home_page_renders_rule_revision_candidates(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前更像混合状态。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            diagnosis_rule_id="D-04",
+            match_reasons=["竞品变化包含降价", "最近动作包含提高投产"],
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=card.id,
+                outcome="worse",
+                action_executed=True,
+            ),
+        )
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="revision_candidate",
+                note="规则候选修订",
+            ),
+        )
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "修订候选" in response.text
+    assert "D-04" in response.text
+    assert "规则候选修订" in response.text
+    assert "恶化" in response.text
+    assert "样本不足" in response.text
 
 
 def test_post_rule_review_note_appends_and_renders_latest_note(tmp_path):
