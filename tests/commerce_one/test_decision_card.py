@@ -276,6 +276,51 @@ def test_build_decision_card_feeds_explicit_gaps_into_judgment_context():
     ]
 
 
+def test_build_decision_card_feeds_forbidden_actions_into_judgment_context():
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前先补证据。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            business_forbidden_actions=[
+                "不要因为订单下降直接判定衰败。",
+            ],
+            retrieved_knowledge=[
+                RetrievedKnowledge(
+                    document_id="SK-03",
+                    layer="skill",
+                    title="定价利润",
+                    topic="定价利润",
+                    status="规范化电商 Skill",
+                    snippet="利润未知时不要继续烧、放量或提投产。",
+                    source_path="/knowledge/SK-03.md",
+                    score=120,
+                    matched_terms=["利润"],
+                    is_temporal=False,
+                )
+            ],
+        )
+    )
+
+    payload = card.as_dict()
+
+    assert payload["judgment_context"]["forbidden_boundaries"] == [
+        "不要因为订单下降直接判定衰败。",
+        "利润未知时不能给继续烧、放量或提投产结论。",
+    ]
+
+
 def test_build_decision_card_includes_rule_id_and_business_forbidden_actions():
     card = build_decision_card(
         DecisionCardInput(

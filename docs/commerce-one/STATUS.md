@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`Judgment Context 与显式证据缺口对齐完成`
+当前节点：`Judgment Context 与显式禁止边界对齐完成`
 
-上一节点：`Judgment Context 可审计上下文完成`
+上一节点：`Judgment Context 与显式证据缺口对齐完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 83 passed
+# 85 passed
 ```
 
 ## 已完成
@@ -132,12 +132,18 @@ uv run pytest tests/commerce_one -q
   - 上下文证据缺口优先展示当前行动卡已确认的缺口，再补充知识库 snippet 推断。
   - 该节点减少“仅因知识文稿提到利润 / SKU 就生成当前缺口”的粗糙判断。
   - 当前仍保留 snippet 推断作为兜底，不改变规则命中和 Web 布局。
+- Judgment Context 与显式禁止边界对齐：
+  - `build_judgment_context` 支持 `explicit_forbidden_boundaries`。
+  - Decision Card 将自身 `forbidden_actions` 传入上下文。
+  - 上下文禁止边界优先展示 rule_guard 和组合诊断规则已确认的禁止动作。
+  - 知识库 snippet 推断的禁止边界仍作为补充，排在显式边界之后。
+  - 当前不翻译动作 ID、不改变 rule_guard 行为、不改变 Web 布局。
 
 ## 下一步
 
 下一阶段建议：
 
-- 将 judgment context 的禁止边界继续与 rule_guard 结果对齐，减少仅靠 snippet 识别的粗糙边界。
+- 将 judgment context 的来源与回看结果建立关联，支持后续判断依据质量复盘。
 - 等样本量和处理记录稳定后，再设计人工规则修订草案文档。
 - 暂停继续堆数据表，避免系统变成 BI。
 

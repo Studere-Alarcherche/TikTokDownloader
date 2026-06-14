@@ -71,6 +71,7 @@ def build_judgment_context(
     retrieved_knowledge: list[RetrievedKnowledge],
     *,
     explicit_evidence_gaps: list[str] | None = None,
+    explicit_forbidden_boundaries: list[str] | None = None,
 ) -> JudgmentContext:
     topics: list[str] = []
     principles: list[JudgmentPrinciple] = []
@@ -78,6 +79,11 @@ def build_judgment_context(
     evidence_gaps: list[str] = []
     source_refs: list[JudgmentSourceRef] = []
     temporal_warnings: list[str] = []
+
+    for boundary in explicit_forbidden_boundaries or []:
+        clean_boundary = boundary.strip()
+        if clean_boundary:
+            _append_unique(forbidden_boundaries, clean_boundary)
 
     for gap in explicit_evidence_gaps or []:
         clean_gap = gap.strip()

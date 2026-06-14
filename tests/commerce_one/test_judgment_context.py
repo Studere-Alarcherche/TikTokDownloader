@@ -90,3 +90,28 @@ def test_build_judgment_context_prefers_explicit_evidence_gaps():
         "利润未知，不能判断是否值得扩大投入。",
         "缺少 SKU 成交结构时不能判断低价 SKU 或主销 SKU 是否被影响。",
     ]
+
+
+def test_build_judgment_context_prefers_explicit_forbidden_boundaries():
+    context = build_judgment_context(
+        [
+            RetrievedKnowledge(
+                document_id="doc_skill",
+                layer="skill",
+                title="定价利润",
+                topic="定价利润",
+                status="规范化电商 Skill",
+                snippet="利润未知时不要继续烧、放量或提投产。",
+                source_path="/knowledge/SK-03.md",
+                score=120,
+                matched_terms=["利润"],
+                is_temporal=False,
+            )
+        ],
+        explicit_forbidden_boundaries=["不要在利润未知时继续放量。"],
+    )
+
+    assert context.as_dict()["forbidden_boundaries"] == [
+        "不要在利润未知时继续放量。",
+        "利润未知时不能给继续烧、放量或提投产结论。",
+    ]

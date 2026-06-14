@@ -90,6 +90,7 @@ class DecisionCard:
             "judgment_context": build_judgment_context(
                 self.retrieved_knowledge,
                 explicit_evidence_gaps=[gap.reason for gap in self.gaps],
+                explicit_forbidden_boundaries=self.forbidden_actions,
             ).as_dict(),
             "basis": [
                 {
