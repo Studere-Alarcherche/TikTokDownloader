@@ -311,3 +311,105 @@ routers:
     assert len(rejected_runs) == 1
     assert rejected_runs[0]["document_count"] == 1
     assert "missing required layers" in rejected_runs[0]["error_message"]
+
+
+def test_strict_acceptance_rejects_candidate_when_answer_quality_case_fails(
+    tmp_path,
+):
+    root = tmp_path / "AI经营判断核心"
+    for dirname in ("01_router", "03_rules", "04_skills", "06_packs"):
+        (root / dirname).mkdir(parents=True)
+    (root / "01_router" / "router-index.yaml").write_text(
+        """---
+routers:
+- id: change_sku_or_not
+  query_triggers:
+  - 链接不动
+  - 改SKU
+- id: traffic_drop
+  query_triggers:
+  - 曝光
+  - 花费
+  - 衰败
+""",
+        encoding="utf-8",
+    )
+    (root / "03_rules" / "action-guards.yaml").write_text(
+        """---
+guards:
+- id: no_profit_no_scale
+  rule: 链接不动、改SKU、曝光、花费和衰败诊断中，利润未知时不要继续烧、放量或提投产。
+""",
+        encoding="utf-8",
+    )
+    (root / "03_rules" / "rule-index.yaml").write_text(
+        """---
+rules:
+- id: traffic_drop_not_decay
+  rule: 曝光和花费同步下降时，不直接判衰败。
+""",
+        encoding="utf-8",
+    )
+    (root / "04_skills" / "pdd-link-diagnosis.skill.yaml").write_text(
+        """---
+skill:
+  id: pdd-link-diagnosis
+  name: 拼多多链接诊断
+  scenario: link_diagnosis
+query_terms:
+- SKU
+- 投产
+- 转化率
+""",
+        encoding="utf-8",
+    )
+    (root / "06_packs" / "link-diagnosis.pack.yaml").write_text(
+        """---
+pack:
+  id: link-diagnosis
+  scenario: 拼多多链接诊断
+query_terms:
+- SKU
+- 竞品
+- 投产
+""",
+        encoding="utf-8",
+    )
+
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id, layer, title, body, source_path, content_sha256,
+              source_modified_at, index_slot, index_run_id
+            ) values (
+              'active', 'skill', '当前有效知识', '有效内容',
+              '/knowledge/active.md', 'active', 0, 'active', 'manual'
+            )
+            """
+        )
+        conn.commit()
+
+        with pytest.raises(ValueError, match="answer acceptance failed"):
+            sync_local_knowledge(conn, root, require_acceptance=True)
+        active_rows = conn.execute(
+            """
+            select id, title
+            from knowledge_documents
+            where index_slot = 'active'
+            """
+        ).fetchall()
+        rejected_run = conn.execute(
+            """
+            select status, error_message
+            from knowledge_index_runs
+            where status = 'rejected'
+            """
+        ).fetchone()
+
+    assert [(row["id"], row["title"]) for row in active_rows] == [
+        ("active", "当前有效知识")
+    ]
+    assert rejected_run["status"] == "rejected"
+    assert "missing basis layers: metric" in rejected_run["error_message"]

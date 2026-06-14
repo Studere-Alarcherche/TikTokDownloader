@@ -56,17 +56,18 @@
 | 34 知识来源结果关联 | done | 将冻结知识来源与后续改善/恶化结果关联 | `a66c7fa`；88 tests passed | 不需要用户提供材料 |
 | 35 自适应知识连接与来源复盘 | done | 接入 YAML 判断核心，压缩为 829 个知识单元，并增加人工来源治理 | 98 tests passed；桌面与 390px Browser 验证无溢出和 console error | 不需要用户提供材料 |
 | 36 候选/活动索引双槽 | done | 新知识先进入 candidate，通过验收后再提升为 active，失败不污染当前判断 | 100 tests passed；真实核心 strict acceptance 通过，829 active / 0 candidate | 不需要用户提供材料 |
+| 37 真实案例答案质量验收 | done | 将结构化经营案例跑成 Decision Card，并校验判断、缺口、动作、禁止、依据和回看窗口 | 103 tests passed；真实核心 answer acceptance 通过，829 active / 0 candidate | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`候选索引与活动索引双槽完成`
+当前节点：`真实案例答案质量验收完成`
 
-整体 MVP 进度：`84%`
+整体 MVP 进度：`87%`
 
-目标：让知识库结构升级先进入候选槽，通过验收后再替换活动索引，失败时保留旧判断底座。
+目标：让知识库升级不仅能通过结构层命中，还必须在真实经营案例里产出符合判断框架的答案。
 
-当前状态：`knowledge_index_runs` 已记录升级运行；`knowledge_documents` 支持 active/candidate 双槽；真实核心严格验收通过，829 个知识单元处于 active，candidate 清空。
+当前状态：`answer_acceptance` 已校验 Decision Card 的规则编号、判断关键词、证据缺口、推荐动作、禁止动作、依据层、命中理由和回看窗口；真实核心严格验收通过，829 个知识单元处于 active，candidate 清空。
 
-下一步：把真实经营问题固化为保留验收集，并从“结构命中”升级到“答案质量”验收。
+下一步：增加更多真实经营保留案例，并准备 adapter manifest，降低未来知识库结构变化的接入成本。
 
 是否需要用户提供材料：不需要用户提供材料。
