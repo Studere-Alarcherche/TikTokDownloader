@@ -200,6 +200,8 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           id text primary key,
           source_root text not null,
           source_format text not null,
+          adapter_id text not null default 'legacy',
+          manifest_origin text not null default 'built_in',
           status text not null check (
             status in ('candidate', 'active', 'rejected')
           ),
@@ -213,6 +215,7 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
         """
     )
     _migrate_knowledge_documents(conn)
+    _migrate_knowledge_index_runs(conn)
     conn.commit()
 
 
@@ -302,3 +305,23 @@ def _knowledge_documents_primary_key(conn: sqlite3.Connection) -> list[str]:
             key=lambda item: item["pk"],
         )
     ]
+
+
+def _migrate_knowledge_index_runs(conn: sqlite3.Connection) -> None:
+    columns = {
+        row["name"] for row in conn.execute("pragma table_info(knowledge_index_runs)")
+    }
+    if "adapter_id" not in columns:
+        conn.execute(
+            """
+            alter table knowledge_index_runs
+            add column adapter_id text not null default 'legacy'
+            """
+        )
+    if "manifest_origin" not in columns:
+        conn.execute(
+            """
+            alter table knowledge_index_runs
+            add column manifest_origin text not null default 'built_in'
+            """
+        )

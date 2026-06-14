@@ -89,6 +89,167 @@ def test_initialize_schema_creates_knowledge_documents_table(tmp_path):
     assert "knowledge_index_runs" in {row["name"] for row in rows}
 
 
+def test_initialize_schema_adds_adapter_audit_columns_to_existing_run_table(
+    tmp_path,
+):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        conn.execute(
+            """
+            create table knowledge_index_runs (
+              id text primary key,
+              source_root text not null,
+              source_format text not null,
+              status text not null,
+              document_count integer not null default 0,
+              layer_counts_json text not null default '{}',
+              acceptance_json text not null default '{}',
+              error_message text not null default '',
+              created_at text not null default current_timestamp,
+              activated_at text
+            )
+            """
+        )
+        conn.commit()
+
+        initialize_schema(conn)
+        columns = {
+            row["name"]: row
+            for row in conn.execute("pragma table_info(knowledge_index_runs)")
+        }
+
+    assert columns["adapter_id"]["dflt_value"] == "'legacy'"
+    assert columns["manifest_origin"]["dflt_value"] == "'built_in'"
+
+
+def test_external_adapter_manifest_maps_renamed_yaml_directory_and_audits_run(
+    tmp_path,
+):
+    root = tmp_path / "AI经营判断核心V2"
+    routes_dir = root / "routes_v2"
+    routes_dir.mkdir(parents=True)
+    (routes_dir / "router.yaml").write_text(
+        """---
+routers:
+- id: traffic_drop_v2
+  query_triggers:
+  - 曝光下降
+  - 花费变慢
+""",
+        encoding="utf-8",
+    )
+    (root / "commerce-one-adapter.yaml").write_text(
+        """---
+schema_version: 1
+adapter:
+  id: pdd-ai-judgment-yaml-v2
+  source_format: ai_judgment_yaml_v2
+detection:
+  required_files:
+  - routes_v2/router.yaml
+files:
+  include_extensions:
+  - .yaml
+layers:
+  directories:
+    routes_v2: router
+acceptance:
+  suite_id: ""
+""",
+        encoding="utf-8",
+    )
+
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        result = sync_local_knowledge(conn, root)
+        row = conn.execute(
+            """
+            select layer, title, source_fragment
+            from knowledge_documents
+            where index_slot = 'active'
+            """
+        ).fetchone()
+        run = conn.execute(
+            """
+            select source_format, adapter_id, manifest_origin, status
+            from knowledge_index_runs
+            """
+        ).fetchone()
+
+    assert result.adapter_id == "pdd-ai-judgment-yaml-v2"
+    assert result.manifest_origin == "external"
+    assert (row["layer"], row["title"], row["source_fragment"]) == (
+        "router",
+        "traffic_drop_v2",
+        "traffic_drop_v2",
+    )
+    assert (
+        run["source_format"],
+        run["adapter_id"],
+        run["manifest_origin"],
+        run["status"],
+    ) == (
+        "ai_judgment_yaml_v2",
+        "pdd-ai-judgment-yaml-v2",
+        "external",
+        "active",
+    )
+
+
+def test_invalid_external_manifest_leaves_active_index_untouched(tmp_path):
+    root = tmp_path / "AI经营判断核心V2"
+    root.mkdir()
+    (root / "commerce-one-adapter.yaml").write_text(
+        """---
+schema_version: 1
+adapter:
+  id: invalid
+  source_format: invalid_yaml
+files:
+  include_extensions: [.yaml]
+layers:
+  directories:
+    routes_v2: router
+acceptance:
+  suite_id: unknown_suite
+""",
+        encoding="utf-8",
+    )
+
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id, layer, title, body, source_path, content_sha256,
+              source_modified_at, index_slot, index_run_id
+            ) values (
+              'active', 'skill', '当前有效知识', '有效内容',
+              '/knowledge/active.md', 'active', 0, 'active', 'manual'
+            )
+            """
+        )
+        conn.commit()
+
+        with pytest.raises(ValueError, match="unsupported acceptance suite"):
+            sync_local_knowledge(conn, root)
+        rows = conn.execute(
+            """
+            select id, title, index_slot
+            from knowledge_documents
+            order by id
+            """
+        ).fetchall()
+        run_count = conn.execute(
+            "select count(*) from knowledge_index_runs"
+        ).fetchone()[0]
+
+    assert [(row["id"], row["title"], row["index_slot"]) for row in rows] == [
+        ("active", "当前有效知识", "active")
+    ]
+    assert run_count == 0
+
+
 def test_sync_local_knowledge_indexes_ai_judgment_yaml_and_removes_stale_rows(
     tmp_path,
 ):

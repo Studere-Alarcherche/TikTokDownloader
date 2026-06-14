@@ -15,25 +15,10 @@ from commerce_one.judgment.answer_acceptance import (
     DEFAULT_ANSWER_ACCEPTANCE_CASES,
     run_answer_acceptance_cases,
 )
-
-
-INDEXED_LAYERS = {
-    "07-运营底层方法论": "methodology",
-    "06-底层逻辑与SOP": "sop",
-    "04-Skills": "skill",
-    "_索引/稳定逻辑": "stable_logic",
-    "_索引/平台规则": "temporal_rule",
-}
-
-YAML_LAYER_DIRS = {
-    "00_core": "core",
-    "01_router": "router",
-    "02_concepts": "concept",
-    "03_rules": "rule",
-    "04_skills": "skill",
-    "05_output": "output",
-    "06_packs": "pack",
-}
+from commerce_one.knowledge.adapter_manifest import (
+    KnowledgeAdapterManifest,
+    resolve_adapter_manifest,
+)
 
 ACCEPTANCE_CASES = (
     {
@@ -58,6 +43,8 @@ class LocalKnowledgeSyncResult:
     source_format: str = ""
     source_root: str = ""
     run_id: str = ""
+    adapter_id: str = ""
+    manifest_origin: str = ""
     accepted: bool = True
     acceptance_errors: tuple[str, ...] = ()
 
@@ -83,11 +70,12 @@ def sync_local_knowledge(
     require_acceptance: bool = False,
 ) -> LocalKnowledgeSyncResult:
     root = Path(knowledge_root).resolve()
-    source_format = detect_knowledge_format(root)
-    if source_format == "ai_judgment_yaml_v1":
-        documents = _load_yaml_documents(root)
+    manifest = resolve_adapter_manifest(root)
+    source_format = manifest.source_format
+    if any(extension in {".yaml", ".yml"} for extension in manifest.include_extensions):
+        documents = _load_yaml_documents(root, manifest)
     else:
-        documents = _load_legacy_markdown_documents(root)
+        documents = _load_legacy_markdown_documents(root, manifest)
 
     _validate_documents(documents)
     run_id = f"kir_{uuid4().hex}"
@@ -101,15 +89,19 @@ def sync_local_knowledge(
               id,
               source_root,
               source_format,
+              adapter_id,
+              manifest_origin,
               status,
               document_count,
               layer_counts_json
-            ) values (?, ?, ?, 'candidate', ?, ?)
+            ) values (?, ?, ?, ?, ?, 'candidate', ?, ?)
             """,
             (
                 run_id,
                 str(root),
                 source_format,
+                manifest.adapter_id,
+                manifest.origin,
                 len(documents),
                 json.dumps(layer_counts, ensure_ascii=False, sort_keys=True),
             ),
@@ -119,7 +111,10 @@ def sync_local_knowledge(
 
         if require_acceptance:
             acceptance_errors = evaluate_candidate_acceptance(conn)
-            if not acceptance_errors:
+            if (
+                not acceptance_errors
+                and manifest.acceptance_suite_id == "default_answer_acceptance_v1"
+            ):
                 acceptance_errors = evaluate_candidate_answer_acceptance(conn)
             if acceptance_errors:
                 rejected = True
@@ -173,6 +168,8 @@ def sync_local_knowledge(
         source_format=source_format,
         source_root=str(root),
         run_id=run_id,
+        adapter_id=manifest.adapter_id,
+        manifest_origin=manifest.origin,
         accepted=True,
         acceptance_errors=tuple(acceptance_errors),
     )
@@ -257,25 +254,12 @@ def evaluate_candidate_answer_acceptance(conn: sqlite3.Connection) -> list[str]:
     return errors
 
 
-def detect_knowledge_format(root: str | Path) -> str:
-    resolved = Path(root).resolve()
-    if not resolved.is_dir():
-        raise ValueError(f"knowledge root not found: {resolved}")
-    if (resolved / "00_core" / "database-core.yaml").is_file():
-        return "ai_judgment_yaml_v1"
-    if any(resolved.glob("**/*.yaml")):
-        return "ai_judgment_yaml_v1"
-    if any((resolved / relative_dir).is_dir() for relative_dir in INDEXED_LAYERS):
-        return "legacy_markdown_v1"
-    raise ValueError(f"unsupported knowledge format: {resolved}")
-
-
 def _load_legacy_markdown_documents(
-    root: Path,
+    root: Path, manifest: KnowledgeAdapterManifest
 ) -> list[CanonicalKnowledgeDocument]:
     candidates: dict[tuple[str, str], tuple[Path, dict[str, str], str, str]] = {}
 
-    for relative_dir, layer in INDEXED_LAYERS.items():
+    for relative_dir, layer in manifest.directory_layers.items():
         directory = root / relative_dir
         if not directory.exists():
             continue
@@ -312,11 +296,20 @@ def _load_legacy_markdown_documents(
     return documents
 
 
-def _load_yaml_documents(root: Path) -> list[CanonicalKnowledgeDocument]:
+def _load_yaml_documents(
+    root: Path, manifest: KnowledgeAdapterManifest
+) -> list[CanonicalKnowledgeDocument]:
     documents = []
-    for path in sorted(root.glob("**/*.yaml")):
+    paths = {
+        path
+        for extension in manifest.include_extensions
+        for path in root.glob(f"**/*{extension}")
+    }
+    for path in sorted(paths):
         relative = path.relative_to(root)
-        layer = YAML_LAYER_DIRS.get(relative.parts[0])
+        if _is_ignored_path(relative, manifest.ignore_paths):
+            continue
+        layer = _manifest_layer(relative, path.name, manifest)
         if layer is None:
             continue
         text = path.read_text(encoding="utf-8")
@@ -336,7 +329,6 @@ def _load_yaml_documents(root: Path) -> list[CanonicalKnowledgeDocument]:
                     or entity.get("name")
                     or f"{fallback_title}-{part_index}-{entity_index}"
                 )
-                entity_layer = _yaml_layer(layer, path)
                 body = _flatten_yaml(entity)
                 topic = str(
                     entity.get("topic")
@@ -346,12 +338,12 @@ def _load_yaml_documents(root: Path) -> list[CanonicalKnowledgeDocument]:
                 )
                 status = str(entity.get("status") or "active")
                 document_id = hashlib.sha256(
-                    f"{entity_layer}:{relative}:{identity}".encode()
+                    f"{layer}:{relative}:{identity}".encode()
                 ).hexdigest()
                 documents.append(
                     CanonicalKnowledgeDocument(
                         id=document_id,
-                        layer=entity_layer,
+                        layer=layer,
                         title=title,
                         topic=topic,
                         status=status,
@@ -402,14 +394,31 @@ def _yaml_title(entity: dict[str, Any], fallback: str) -> str:
     )
 
 
-def _yaml_layer(default_layer: str, path: Path) -> str:
-    if path.name == "action-guards.yaml":
-        return "guard"
-    if path.name == "rule-index.yaml":
-        return "rule"
-    if path.name == "metric-index.yaml":
-        return "metric"
-    return default_layer
+def _manifest_layer(
+    relative: Path,
+    filename: str,
+    manifest: KnowledgeAdapterManifest,
+) -> str | None:
+    override = manifest.filename_overrides.get(filename)
+    if override:
+        return override
+    relative_text = relative.as_posix()
+    matches = [
+        (directory, layer)
+        for directory, layer in manifest.directory_layers.items()
+        if relative_text == directory or relative_text.startswith(f"{directory}/")
+    ]
+    if not matches:
+        return None
+    return max(matches, key=lambda item: len(item[0]))[1]
+
+
+def _is_ignored_path(relative: Path, ignored_paths: tuple[str, ...]) -> bool:
+    relative_text = relative.as_posix()
+    return any(
+        relative_text == ignored or relative_text.startswith(f"{ignored}/")
+        for ignored in ignored_paths
+    )
 
 
 def _flatten_yaml(value: Any, *, prefix: str = "") -> str:

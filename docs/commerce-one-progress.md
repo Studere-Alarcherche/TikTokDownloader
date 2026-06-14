@@ -58,17 +58,18 @@
 | 36 候选/活动索引双槽 | done | 新知识先进入 candidate，通过验收后再提升为 active，失败不污染当前判断 | 100 tests passed；真实核心 strict acceptance 通过，829 active / 0 candidate | 不需要用户提供材料 |
 | 37 真实案例答案质量验收 | done | 将结构化经营案例跑成 Decision Card，并校验判断、缺口、动作、禁止、依据和回看窗口 | 103 tests passed；真实核心 answer acceptance 通过，829 active / 0 candidate | 不需要用户提供材料 |
 | 38 真实案例保留验收集扩展 | done | 将默认答案验收从 1 个案例扩展到 5 个核心误判场景 | 104 tests passed；真实核心 expanded answer suite 通过，829 active / 0 candidate | 不需要用户提供材料 |
+| 39 知识适配器 Manifest | done | 让目录和格式变化通过显式解析契约接入，不修改检索和判断核心 | 112 tests passed；真实核心使用内置 adapter，829 active / 0 candidate | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`真实案例保留验收集扩展完成`
+当前节点：`知识适配器 Manifest 完成`
 
-整体 MVP 进度：`89%`
+整体 MVP 进度：`90%`
 
-目标：让知识库升级必须通过一组核心经营误判场景，而不是只通过单个样例。
+目标：让未来知识库目录、格式和层级变化通过显式 manifest 接入，而不是继续修改同步核心。
 
-当前状态：默认答案验收集覆盖竞品降价叠加提投产、点击率稳定但转化下降、曝光与花费同步下降、点击率下降但转化稳定、亏损有单但变量不清五类场景；真实核心严格验收通过，829 个知识单元处于 active，candidate 清空。
+当前状态：外部 `commerce-one-adapter.yaml` 优先、内置 manifest 兜底；运行账本记录 adapter id 和来源；真实核心通过内置 `pdd-ai-judgment-yaml-v1` 解析并严格验收，829 个知识单元处于 active，candidate 清空。
 
-下一步：增加 adapter manifest，降低未来知识库结构变化的接入成本；再把验收结果做成工作台只读状态区。
+下一步：把当前 adapter、索引版本和保留案例验收结果做成工作台只读状态区。
 
 是否需要用户提供材料：不需要用户提供材料。

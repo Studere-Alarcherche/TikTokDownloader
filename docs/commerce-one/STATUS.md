@@ -2,16 +2,16 @@
 
 ## 当前状态
 
-当前节点：`真实案例保留验收集扩展完成`
+当前节点：`知识适配器 Manifest 完成`
 
-上一节点：`真实案例答案质量验收完成`
+上一节点：`真实案例保留验收集扩展完成`
 
-整体 MVP 进度：`89%`
+整体 MVP 进度：`90%`
 
 进度按能力域加权，不按提交数计算：
 
 - 数据与 canonical facts：20% / 20%
-- 本地知识连接：19% / 20%
+- 本地知识连接：20% / 20%
 - 判断与护栏：22% / 25%
 - 回看与治理：17% / 20%
 - 真实案例验收与日常使用收口：11% / 15%
@@ -20,7 +20,7 @@
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 104 passed
+# 112 passed
 ```
 
 ## 已完成
@@ -194,13 +194,22 @@ uv run pytest tests/commerce_one -q
   - 验收项包括规则编号、判断关键词、证据缺口、推荐动作、禁止动作、依据层、命中理由和回看窗口。
   - 知识晋级门复用 `DEFAULT_ANSWER_ACCEPTANCE_CASES`，避免验收案例散落在同步模块里。
   - 真实 `AI经营判断核心` 已通过扩展验收：829 active / 0 candidate。
+- 知识适配器 Manifest：
+  - 新增独立 `adapter_manifest` 模块，负责知识结构解析契约，不承载业务判断。
+  - 优先读取知识库根目录的 `commerce-one-adapter.yaml`，不存在时使用内置 manifest。
+  - 内置兼容 `ai_judgment_yaml_v1` 和 `legacy_markdown_v1`，现有知识库无需迁移。
+  - 外部 manifest 可声明目录到 canonical layer 的映射、文件扩展名、忽略路径、入口文件和验收套件。
+  - 外部 manifest 会校验 schema、层级、扩展名、必需文件、验收套件和路径逃逸。
+  - `knowledge_index_runs` 新增 `adapter_id` 与 `manifest_origin`，旧数据库通过加法迁移补齐。
+  - 坏 manifest 在创建 candidate run 前失败，不会触碰当前 active。
+  - 真实 `AI经营判断核心` 使用内置 `pdd-ai-judgment-yaml-v1`，严格验收后保持 829 active / 0 candidate。
 
 ## 下一步
 
 下一阶段建议：
 
-- 增加 adapter manifest，让未来知识库版本通过新适配器接入而不改检索层。
 - 把验收结果做成工作台只读状态区，显示当前知识版本通过了哪些保留案例。
+- 在真实出现第二种知识库结构后，再为 manifest 增加版本迁移策略，不提前设计插件系统。
 - 等真实回看样本稳定后，再设计人工规则修订草案。
 
 ## 阻塞
