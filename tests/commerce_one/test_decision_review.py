@@ -3,8 +3,11 @@ import pytest
 from commerce_one.core.db import connect, initialize_schema
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    RuleReviewNoteInput,
     list_latest_decision_reviews,
+    list_latest_rule_review_notes,
     list_rule_effect_report,
+    save_rule_review_note,
     save_decision_review,
 )
 
@@ -43,6 +46,7 @@ def test_initialize_schema_creates_decision_reviews_table(tmp_path):
         ).fetchall()
 
     assert "decision_reviews" in {row["name"] for row in rows}
+    assert "rule_review_notes" in {row["name"] for row in rows}
 
 
 def test_reviews_are_append_only_and_latest_review_is_selected(tmp_path):
@@ -188,3 +192,71 @@ def test_rule_effect_report_falls_back_to_d00_for_old_cards(tmp_path):
     assert len(report) == 1
     assert report[0].rule_id == "D-00"
     assert report[0].unchanged_count == 1
+
+
+def test_rule_review_notes_are_append_only_and_latest_note_is_selected(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        first_id = save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="needs_more_samples",
+                note="还不能判断 D-04 是否过宽",
+            ),
+        )
+        second_id = save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="revision_candidate",
+                note="规则候选修订",
+            ),
+        )
+        rows = conn.execute(
+            """
+            select id
+            from rule_review_notes
+            where rule_id = ?
+            order by created_at, rowid
+            """,
+            ("D-04",),
+        ).fetchall()
+        latest = list_latest_rule_review_notes(conn, ["D-04"])
+
+    assert first_id.startswith("rrn_")
+    assert second_id.startswith("rrn_")
+    assert first_id != second_id
+    assert len(rows) == 2
+    assert latest["D-04"].review_status == "revision_candidate"
+    assert latest["D-04"].note == "规则候选修订"
+
+
+def test_save_rule_review_note_rejects_invalid_status(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+
+        with pytest.raises(ValueError, match="unsupported rule review status"):
+            save_rule_review_note(
+                conn,
+                RuleReviewNoteInput(
+                    rule_id="D-04",
+                    review_status="auto_fix",
+                    note="不要自动修",
+                ),
+            )
+
+
+def test_save_rule_review_note_rejects_empty_rule_id(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+
+        with pytest.raises(ValueError, match="rule id is required"):
+            save_rule_review_note(
+                conn,
+                RuleReviewNoteInput(
+                    rule_id=" ",
+                    review_status="continue_observing",
+                    note="继续观察",
+                ),
+            )

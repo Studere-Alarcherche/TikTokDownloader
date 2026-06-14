@@ -19,8 +19,11 @@ from commerce_one.judgment.decision_card import (
 )
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    RuleReviewNoteInput,
     list_latest_decision_reviews,
+    list_latest_rule_review_notes,
     list_rule_effect_report,
+    save_rule_review_note,
     save_decision_review,
 )
 from commerce_one.judgment.combination_rules import diagnose_combination
@@ -50,6 +53,9 @@ def create_app(
                 sync_local_knowledge(conn, app.state.knowledge_root)
             cards = list_recent_decision_cards(conn)
             rule_effect_report = list_rule_effect_report(conn)
+            rule_effect_report = attach_latest_rule_review_notes(
+                conn, rule_effect_report
+            )
             knowledge_counts = list_knowledge_layer_counts(conn)
         return render_decision_cards_page(
             cards,
@@ -153,6 +159,24 @@ def create_app(
                 ) from error
         return RedirectResponse("/", status_code=303)
 
+    @app.post("/rules/{rule_id}/review-notes")
+    async def create_rule_review_note(
+        rule_id: str, request: Request
+    ) -> RedirectResponse:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        note_input = RuleReviewNoteInput(
+            rule_id=rule_id,
+            review_status=_form_value(form, "review_status"),
+            note=_form_value(form, "note"),
+        )
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            try:
+                save_rule_review_note(conn, note_input)
+            except ValueError as error:
+                raise HTTPException(status_code=400, detail=str(error)) from error
+        return RedirectResponse("/", status_code=303)
+
     return app
 
 
@@ -185,6 +209,36 @@ def list_recent_decision_cards(
             "reviewed_at": review.reviewed_at,
         }
     return cards
+
+
+def attach_latest_rule_review_notes(
+    conn: sqlite3.Connection, rows: list[Any]
+) -> list[dict[str, Any]]:
+    latest_notes = list_latest_rule_review_notes(
+        conn, [str(row.rule_id) for row in rows]
+    )
+    view_rows = []
+    for row in rows:
+        latest_note = latest_notes.get(str(row.rule_id))
+        view_row = {
+            "rule_id": row.rule_id,
+            "total_reviews": row.total_reviews,
+            "improved_count": row.improved_count,
+            "unchanged_count": row.unchanged_count,
+            "worse_count": row.worse_count,
+            "inconclusive_count": row.inconclusive_count,
+            "latest_reviewed_at": row.latest_reviewed_at,
+            "sample_status": row.sample_status,
+            "latest_note": None,
+        }
+        if latest_note is not None:
+            view_row["latest_note"] = {
+                "review_status": latest_note.review_status,
+                "note": latest_note.note,
+                "created_at": latest_note.created_at,
+            }
+        view_rows.append(view_row)
+    return view_rows
 
 
 def render_decision_cards_page(
@@ -317,6 +371,40 @@ def render_decision_cards_page(
       padding: 9px 10px;
       text-align: left;
       white-space: nowrap;
+    }}
+    .rule-note {{
+      display: grid;
+      gap: 5px;
+      white-space: normal;
+      min-width: 220px;
+    }}
+    .rule-note-status {{
+      color: var(--text);
+    }}
+    .rule-note-text {{
+      color: var(--muted);
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }}
+    .rule-note-form {{
+      display: grid;
+      gap: 6px;
+      min-width: 220px;
+    }}
+    .rule-note-form select {{
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 0;
+      background: #050604;
+      color: var(--text);
+      font: inherit;
+      padding: 8px;
+    }}
+    .rule-note-form input {{
+      padding: 8px;
+    }}
+    .rule-note-form button {{
+      width: 100%;
     }}
     .rule-report-table th:last-child,
     .rule-report-table td:last-child {{
@@ -660,14 +748,16 @@ def _render_rule_effect_report(rows: list[Any]) -> str:
     else:
         body = "".join(
             f"""<tr>
-  <td>{escape(str(row.rule_id))}</td>
-  <td>{row.total_reviews}</td>
-  <td>{row.improved_count}</td>
-  <td>{row.unchanged_count}</td>
-  <td>{row.worse_count}</td>
-  <td>{row.inconclusive_count}</td>
-  <td>{escape(str(row.sample_status))}</td>
-  <td>{escape(str(row.latest_reviewed_at))}</td>
+  <td>{escape(str(_row_value(row, "rule_id")))}</td>
+  <td>{_row_value(row, "total_reviews")}</td>
+  <td>{_row_value(row, "improved_count")}</td>
+  <td>{_row_value(row, "unchanged_count")}</td>
+  <td>{_row_value(row, "worse_count")}</td>
+  <td>{_row_value(row, "inconclusive_count")}</td>
+  <td>{escape(str(_row_value(row, "sample_status")))}</td>
+  <td>{escape(str(_row_value(row, "latest_reviewed_at")))}</td>
+  <td>{_render_latest_rule_note(_row_value(row, "latest_note"))}</td>
+  <td>{_render_rule_note_form(str(_row_value(row, "rule_id")))}</td>
 </tr>"""
             for row in rows
         )
@@ -682,6 +772,8 @@ def _render_rule_effect_report(rows: list[Any]) -> str:
       <th>无法判断</th>
       <th>状态</th>
       <th>最近回看</th>
+      <th>人工复盘</th>
+      <th>记录</th>
     </tr>
   </thead>
   <tbody>{body}</tbody>
@@ -693,6 +785,48 @@ def _render_rule_effect_report(rows: list[Any]) -> str:
   </div>
   {table}
 </section>"""
+
+
+def _row_value(row: Any, key: str) -> Any:
+    if isinstance(row, dict):
+        return row.get(key, "")
+    return getattr(row, key, "")
+
+
+def _render_latest_rule_note(latest_note: object) -> str:
+    if not isinstance(latest_note, dict):
+        return '<div class="rule-note"><span class="rule-note-text">暂无人工复盘</span></div>'
+    status = _rule_note_status_label(str(latest_note.get("review_status", "")))
+    note = escape(str(latest_note.get("note", "")))
+    note_line = f'<span class="rule-note-text">备注：{note}</span>' if note else ""
+    return f"""<div class="rule-note">
+  <span class="rule-note-status">人工复盘：{escape(status)}</span>
+  {note_line}
+</div>"""
+
+
+def _render_rule_note_form(rule_id: str) -> str:
+    escaped_rule_id = escape(rule_id)
+    return f"""<form class="rule-note-form" method="post" action="/rules/{escaped_rule_id}/review-notes">
+  <select name="review_status" aria-label="人工复盘状态">
+    <option value="continue_observing">继续观察</option>
+    <option value="needs_more_samples">需要补样本</option>
+    <option value="possibly_too_broad">疑似规则过宽</option>
+    <option value="revision_candidate">候选修订</option>
+  </select>
+  <input name="note" placeholder="人工备注">
+  <button type="submit">记录备注</button>
+</form>"""
+
+
+def _rule_note_status_label(status: str) -> str:
+    labels = {
+        "continue_observing": "继续观察",
+        "needs_more_samples": "需要补样本",
+        "possibly_too_broad": "疑似规则过宽",
+        "revision_candidate": "候选修订",
+    }
+    return labels.get(status, "继续观察")
 
 
 def _trend_control(label: str, name: str) -> str:

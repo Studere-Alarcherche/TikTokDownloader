@@ -137,6 +137,21 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           reviewed_at text not null default current_timestamp
         );
 
+        create table if not exists rule_review_notes (
+          id text primary key,
+          rule_id text not null,
+          review_status text not null check (
+            review_status in (
+              'continue_observing',
+              'needs_more_samples',
+              'possibly_too_broad',
+              'revision_candidate'
+            )
+          ),
+          note text not null default '',
+          created_at text not null default current_timestamp
+        );
+
         create table if not exists knowledge_documents (
           id text primary key,
           layer text not null,

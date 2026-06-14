@@ -10,6 +10,8 @@ from commerce_one.judgment.decision_card import (
 )
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    RuleReviewNoteInput,
+    save_rule_review_note,
     save_decision_review,
 )
 from commerce_one.judgment.rule_guard import ProposedAction, RuleGuardInput
@@ -164,6 +166,14 @@ def test_home_page_renders_rule_effect_report(tmp_path):
                 action_executed=True,
             ),
         )
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="needs_more_samples",
+                note="还不能判断 D-04 是否过宽",
+            ),
+        )
 
     response = TestClient(create_app(db_path)).get("/")
 
@@ -174,6 +184,71 @@ def test_home_page_renders_rule_effect_report(tmp_path):
     assert "改善" in response.text
     assert "恶化" in response.text
     assert "样本不足" in response.text
+    assert "人工复盘" in response.text
+    assert "需要补样本" in response.text
+    assert "还不能判断 D-04 是否过宽" in response.text
+    assert 'action="/rules/D-04/review-notes"' in response.text
+
+
+def test_post_rule_review_note_appends_and_renders_latest_note(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前更像混合状态。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            diagnosis_rule_id="D-04",
+            match_reasons=["竞品变化包含降价", "最近动作包含提高投产"],
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=card.id,
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+
+    client = TestClient(create_app(db_path))
+    response = client.post(
+        "/rules/D-04/review-notes",
+        data={"review_status": "revision_candidate", "note": "规则候选修订"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    home = client.get("/")
+    assert "候选修订" in home.text
+    assert "规则候选修订" in home.text
+
+
+def test_post_rule_review_note_rejects_invalid_input(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).post(
+        "/rules/D-04/review-notes",
+        data={"review_status": "auto_fix"},
+    )
+
+    assert response.status_code == 400
 
 
 def test_home_page_syncs_and_reports_local_knowledge_library(tmp_path):

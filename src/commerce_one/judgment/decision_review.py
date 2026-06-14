@@ -6,6 +6,12 @@ from uuid import uuid4
 
 
 REVIEW_OUTCOMES = {"improved", "unchanged", "worse", "inconclusive"}
+RULE_REVIEW_STATUSES = {
+    "continue_observing",
+    "needs_more_samples",
+    "possibly_too_broad",
+    "revision_candidate",
+}
 
 
 @dataclass(frozen=True)
@@ -38,6 +44,22 @@ class RuleEffectReportRow:
     inconclusive_count: int
     latest_reviewed_at: str
     sample_status: str
+
+
+@dataclass(frozen=True)
+class RuleReviewNoteInput:
+    rule_id: str
+    review_status: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class RuleReviewNote:
+    id: str
+    rule_id: str
+    review_status: str
+    note: str
+    created_at: str
 
 
 def save_decision_review(
@@ -162,3 +184,72 @@ def list_rule_effect_report(
         )
         for row in rows
     ]
+
+
+def save_rule_review_note(
+    conn: sqlite3.Connection, note_input: RuleReviewNoteInput
+) -> str:
+    rule_id = note_input.rule_id.strip()
+    if not rule_id:
+        raise ValueError("rule id is required")
+    if note_input.review_status not in RULE_REVIEW_STATUSES:
+        raise ValueError(
+            f"unsupported rule review status: {note_input.review_status}"
+        )
+
+    note_id = f"rrn_{uuid4().hex}"
+    conn.execute(
+        """
+        insert into rule_review_notes (
+          id,
+          rule_id,
+          review_status,
+          note
+        ) values (?, ?, ?, ?)
+        """,
+        (
+            note_id,
+            rule_id,
+            note_input.review_status,
+            note_input.note.strip(),
+        ),
+    )
+    conn.commit()
+    return note_id
+
+
+def list_latest_rule_review_notes(
+    conn: sqlite3.Connection, rule_ids: list[str]
+) -> dict[str, RuleReviewNote]:
+    clean_rule_ids = [rule_id.strip() for rule_id in rule_ids if rule_id.strip()]
+    if not clean_rule_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in clean_rule_ids)
+    rows = conn.execute(
+        f"""
+        select
+          id,
+          rule_id,
+          review_status,
+          note,
+          created_at
+        from rule_review_notes
+        where rule_id in ({placeholders})
+        order by created_at desc, rowid desc
+        """,
+        clean_rule_ids,
+    ).fetchall()
+
+    latest: dict[str, RuleReviewNote] = {}
+    for row in rows:
+        rule_id = row["rule_id"]
+        if rule_id in latest:
+            continue
+        latest[rule_id] = RuleReviewNote(
+            id=row["id"],
+            rule_id=rule_id,
+            review_status=row["review_status"],
+            note=row["note"],
+            created_at=row["created_at"],
+        )
+    return latest
