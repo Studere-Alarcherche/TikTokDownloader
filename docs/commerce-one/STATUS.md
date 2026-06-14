@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`Judgment Context 与显式禁止边界对齐完成`
+当前节点：`知识来源与回看结果关联完成`
 
-上一节点：`Judgment Context 与显式证据缺口对齐完成`
+上一节点：`Judgment Context 与显式禁止边界对齐完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 85 passed
+# 88 passed
 ```
 
 ## 已完成
@@ -138,12 +138,18 @@ uv run pytest tests/commerce_one -q
   - 上下文禁止边界优先展示 rule_guard 和组合诊断规则已确认的禁止动作。
   - 知识库 snippet 推断的禁止边界仍作为补充，排在显式边界之后。
   - 当前不翻译动作 ID、不改变 rule_guard 行为、不改变 Web 布局。
+- 知识来源与回看结果关联：
+  - `list_knowledge_source_review_report` 展开 Decision Card 冻结的 `judgment_context.source_refs`。
+  - 按知识来源汇总改善、无变化、恶化、无法判断和最近回看时间。
+  - 少于 5 条回看的知识来源标记为“样本不足”。
+  - Web 首页新增只读“依据回看”，同时显示来源编号、标题、层级和源文件路径。
+  - 当前不计算胜率、不评价知识好坏、不自动调整检索权重或修改知识库。
 
 ## 下一步
 
 下一阶段建议：
 
-- 将 judgment context 的来源与回看结果建立关联，支持后续判断依据质量复盘。
+- 为知识来源回看增加人工复盘备注，保持“事实统计”和“人工判断”分离。
 - 等样本量和处理记录稳定后，再设计人工规则修订草案文档。
 - 暂停继续堆数据表，避免系统变成 BI。
 

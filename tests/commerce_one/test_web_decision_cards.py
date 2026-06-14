@@ -128,6 +128,7 @@ def test_home_page_uses_industrial_design_tokens(tmp_path):
     assert "IBM Plex Mono" in response.text
     assert "#00E676" in response.text
     assert "box-shadow" not in response.text
+    assert "暂无依据回看数据。" in response.text
     assert "暂无规则回看数据。" in response.text
     assert "修订候选" in response.text
     assert "暂无修订候选。" in response.text
@@ -196,6 +197,63 @@ def test_home_page_renders_rule_effect_report(tmp_path):
     assert "需要补样本" in response.text
     assert "还不能判断 D-04 是否过宽" in response.text
     assert 'action="/rules/D-04/review-notes"' in response.text
+
+
+def test_home_page_renders_knowledge_source_review_report(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前先观察。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            retrieved_knowledge=[
+                RetrievedKnowledge(
+                    document_id="SK-04",
+                    layer="skill",
+                    title="数据诊断",
+                    topic="数据诊断",
+                    status="规范化电商 Skill",
+                    snippet="曝光、点击率、转化率需要联动判断。",
+                    source_path="/knowledge/SK-04.md",
+                    score=120,
+                    matched_terms=["曝光", "转化率"],
+                    is_temporal=False,
+                )
+            ],
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=card.id,
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "依据回看" in response.text
+    assert "SK-04 数据诊断" in response.text
+    assert "/knowledge/SK-04.md" in response.text
+    assert "回看数" in response.text
+    assert "改善" in response.text
+    assert "样本不足" in response.text
 
 
 def test_home_page_renders_rule_revision_candidates(tmp_path):

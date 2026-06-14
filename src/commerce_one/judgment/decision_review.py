@@ -52,6 +52,21 @@ class RuleEffectReportRow:
 
 
 @dataclass(frozen=True)
+class KnowledgeSourceReviewReportRow:
+    document_id: str
+    title: str
+    layer: str
+    source_path: str
+    total_reviews: int
+    improved_count: int
+    unchanged_count: int
+    worse_count: int
+    inconclusive_count: int
+    latest_reviewed_at: str
+    sample_status: str
+
+
+@dataclass(frozen=True)
 class RuleReviewNoteInput:
     rule_id: str
     review_status: str
@@ -206,6 +221,62 @@ def list_rule_effect_report(
     return [
         RuleEffectReportRow(
             rule_id=row["rule_id"],
+            total_reviews=row["total_reviews"],
+            improved_count=row["improved_count"],
+            unchanged_count=row["unchanged_count"],
+            worse_count=row["worse_count"],
+            inconclusive_count=row["inconclusive_count"],
+            latest_reviewed_at=row["latest_reviewed_at"],
+            sample_status="样本不足"
+            if row["total_reviews"] < 5
+            else "可观察",
+        )
+        for row in rows
+    ]
+
+
+def list_knowledge_source_review_report(
+    conn: sqlite3.Connection,
+) -> list[KnowledgeSourceReviewReportRow]:
+    rows = conn.execute(
+        """
+        select
+          json_extract(source.value, '$.document_id') as document_id,
+          json_extract(source.value, '$.title') as title,
+          json_extract(source.value, '$.layer') as layer,
+          json_extract(source.value, '$.source_path') as source_path,
+          count(*) as total_reviews,
+          sum(case when decision_reviews.outcome = 'improved' then 1 else 0 end)
+            as improved_count,
+          sum(case when decision_reviews.outcome = 'unchanged' then 1 else 0 end)
+            as unchanged_count,
+          sum(case when decision_reviews.outcome = 'worse' then 1 else 0 end)
+            as worse_count,
+          sum(case when decision_reviews.outcome = 'inconclusive' then 1 else 0 end)
+            as inconclusive_count,
+          max(decision_reviews.reviewed_at) as latest_reviewed_at
+        from decision_reviews
+        join decision_cards
+          on decision_cards.id = decision_reviews.decision_card_id
+        join json_each(
+          decision_cards.payload_json,
+          '$.judgment_context.source_refs'
+        ) as source
+        where coalesce(
+          json_extract(source.value, '$.document_id'),
+          ''
+        ) != ''
+        group by document_id, title, layer, source_path
+        order by total_reviews desc, latest_reviewed_at desc, document_id asc
+        """
+    ).fetchall()
+
+    return [
+        KnowledgeSourceReviewReportRow(
+            document_id=row["document_id"],
+            title=row["title"] or "",
+            layer=row["layer"] or "",
+            source_path=row["source_path"] or "",
             total_reviews=row["total_reviews"],
             improved_count=row["improved_count"],
             unchanged_count=row["unchanged_count"],

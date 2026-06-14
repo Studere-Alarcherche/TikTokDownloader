@@ -8,6 +8,7 @@ from commerce_one.judgment.decision_review import (
     list_latest_decision_reviews,
     list_latest_rule_candidate_processing,
     list_latest_rule_review_notes,
+    list_knowledge_source_review_report,
     list_rule_effect_report,
     list_rule_revision_candidates,
     save_rule_candidate_processing,
@@ -197,6 +198,73 @@ def test_rule_effect_report_falls_back_to_d00_for_old_cards(tmp_path):
     assert len(report) == 1
     assert report[0].rule_id == "D-00"
     assert report[0].unchanged_count == 1
+
+
+def test_knowledge_source_review_report_groups_outcomes_by_frozen_source(tmp_path):
+    source_payload = """
+    {
+      "judgment_context": {
+        "source_refs": [
+          {
+            "document_id": "SK-04",
+            "title": "数据诊断",
+            "layer": "skill",
+            "source_path": "/knowledge/SK-04.md"
+          }
+        ]
+      }
+    }
+    """
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        _insert_card_payload(conn, "dc_source_1", source_payload)
+        _insert_card_payload(conn, "dc_source_2", source_payload)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_source_1",
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_source_2",
+                outcome="worse",
+                action_executed=True,
+            ),
+        )
+
+        report = list_knowledge_source_review_report(conn)
+
+    assert len(report) == 1
+    assert report[0].document_id == "SK-04"
+    assert report[0].title == "数据诊断"
+    assert report[0].layer == "skill"
+    assert report[0].source_path == "/knowledge/SK-04.md"
+    assert report[0].total_reviews == 2
+    assert report[0].improved_count == 1
+    assert report[0].worse_count == 1
+    assert report[0].sample_status == "样本不足"
+
+
+def test_knowledge_source_review_report_ignores_cards_without_source_refs(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        _insert_card_payload(conn, "dc_old_source", "{}")
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_old_source",
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+
+        report = list_knowledge_source_review_report(conn)
+
+    assert report == []
 
 
 def test_rule_review_notes_are_append_only_and_latest_note_is_selected(tmp_path):

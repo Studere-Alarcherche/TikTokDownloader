@@ -24,6 +24,7 @@ from commerce_one.judgment.decision_review import (
     list_latest_decision_reviews,
     list_latest_rule_candidate_processing,
     list_latest_rule_review_notes,
+    list_knowledge_source_review_report,
     list_rule_effect_report,
     list_rule_revision_candidates,
     save_rule_candidate_processing,
@@ -56,6 +57,9 @@ def create_app(
             if app.state.knowledge_root:
                 sync_local_knowledge(conn, app.state.knowledge_root)
             cards = list_recent_decision_cards(conn)
+            knowledge_source_review_report = list_knowledge_source_review_report(
+                conn
+            )
             rule_effect_report = list_rule_effect_report(conn)
             rule_effect_report = attach_latest_rule_review_notes(
                 conn, rule_effect_report
@@ -68,6 +72,7 @@ def create_app(
         return render_decision_cards_page(
             cards,
             knowledge_counts=knowledge_counts,
+            knowledge_source_review_report=knowledge_source_review_report,
             rule_effect_report=rule_effect_report,
             rule_revision_candidates=rule_revision_candidates,
         )
@@ -303,10 +308,12 @@ def render_decision_cards_page(
     cards: list[dict[str, Any]],
     *,
     knowledge_counts: dict[str, int] | None = None,
+    knowledge_source_review_report: list[Any] | None = None,
     rule_effect_report: list[Any] | None = None,
     rule_revision_candidates: list[Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
+    knowledge_source_review_report = knowledge_source_review_report or []
     rule_effect_report = rule_effect_report or []
     rule_revision_candidates = rule_revision_candidates or []
     body = "\n".join(_render_card(card) for card in cards)
@@ -795,6 +802,7 @@ def render_decision_cards_page(
     </section>
     {_render_intake_form()}
     {_render_rule_revision_candidates(rule_revision_candidates)}
+    {_render_knowledge_source_review_report(knowledge_source_review_report)}
     {_render_rule_effect_report(rule_effect_report)}
     <div class="cards">
       {body}
@@ -936,6 +944,60 @@ def _render_rule_effect_report(rows: list[Any]) -> str:
   </div>
   {table}
 </section>"""
+
+
+def _render_knowledge_source_review_report(rows: list[Any]) -> str:
+    if not rows:
+        table = '<div class="rule-report-empty">暂无依据回看数据。</div>'
+    else:
+        body = "".join(
+            f"""<tr>
+  <td>{_render_knowledge_source_identity(row)}</td>
+  <td>{_row_value(row, "total_reviews")}</td>
+  <td>{_row_value(row, "improved_count")}</td>
+  <td>{_row_value(row, "unchanged_count")}</td>
+  <td>{_row_value(row, "worse_count")}</td>
+  <td>{_row_value(row, "inconclusive_count")}</td>
+  <td>{escape(str(_row_value(row, "sample_status")))}</td>
+  <td>{escape(str(_row_value(row, "latest_reviewed_at")))}</td>
+</tr>"""
+            for row in rows
+        )
+        table = f"""<table class="rule-report-table">
+  <thead>
+    <tr>
+      <th>知识来源</th>
+      <th>回看数</th>
+      <th>改善</th>
+      <th>无变化</th>
+      <th>恶化</th>
+      <th>无法判断</th>
+      <th>状态</th>
+      <th>最近回看</th>
+    </tr>
+  </thead>
+  <tbody>{body}</tbody>
+</table>"""
+    return f"""<section class="rule-report">
+  <div class="rule-report-head">
+    <div class="rule-report-title">依据回看</div>
+    <div class="rule-report-note">只读事实，不评价知识好坏</div>
+  </div>
+  {table}
+</section>"""
+
+
+def _render_knowledge_source_identity(row: Any) -> str:
+    document_id = str(_row_value(row, "document_id"))
+    title = str(_row_value(row, "title"))
+    layer = str(_row_value(row, "layer"))
+    source_path = str(_row_value(row, "source_path"))
+    source_ref = _source_ref(document_id, source_path)
+    return f"""<div class="rule-note">
+  <span class="rule-note-status">{escape(f"{source_ref} {title}".strip())}</span>
+  <span class="rule-note-text">{escape(layer)}</span>
+  <span class="rule-note-text">{escape(source_path)}</span>
+</div>"""
 
 
 def _row_value(row: Any, key: str) -> Any:
