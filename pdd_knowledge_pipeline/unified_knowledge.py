@@ -950,20 +950,17 @@ def build_unified_knowledge(
     article_source: Path,
     video_evidence_source: Path,
 ) -> dict[str, int]:
+    if knowledge_root.exists() and any(knowledge_root.iterdir()):
+        raise FileExistsError(
+            f"refusing to replace nonempty knowledge root: {knowledge_root}"
+        )
+
     videos = load_video_evidence(video_evidence_source)
     articles = load_article_documents(article_source)
     items = normalize_sources(videos, articles)
     groups = merge_evidence(items)
 
-    staging = knowledge_root.parent / f".{knowledge_root.name}-unified-staging"
-    backup = knowledge_root.parent / f".{knowledge_root.name}-pre-unified"
-    shutil.rmtree(staging, ignore_errors=True)
-    shutil.rmtree(backup, ignore_errors=True)
-    counts = publish(groups, staging)
-    if knowledge_root.exists():
-        knowledge_root.rename(backup)
-    staging.rename(knowledge_root)
-    shutil.rmtree(backup, ignore_errors=True)
+    counts = publish(groups, knowledge_root)
     counts.update(
         {
             "video_sources": len(videos),

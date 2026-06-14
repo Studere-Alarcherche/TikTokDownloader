@@ -1,6 +1,8 @@
 from pathlib import Path
 import json
 
+import pytest
+
 from pdd_knowledge_pipeline.unified_knowledge import (
     EvidenceItem,
     build_unified_knowledge,
@@ -157,6 +159,22 @@ def test_build_uses_external_video_evidence_after_source_layers_are_deleted(tmp_
     assert counts["video_sources"] == 1
     assert (knowledge_root / "02-系列文章").is_dir()
     assert not (knowledge_root / "03-文稿").exists()
+
+
+def test_build_refuses_to_replace_a_nonempty_knowledge_root(tmp_path):
+    knowledge_root = tmp_path / "知识库"
+    original = knowledge_root / "02-系列文章" / "我的系列主题文章.md"
+    original.parent.mkdir(parents=True)
+    original.write_text("必须保留", encoding="utf-8")
+    article_source = tmp_path / "articles"
+    video_source = tmp_path / "video_evidence.json"
+    article_source.mkdir()
+    video_source.write_text(json.dumps([VIDEO], ensure_ascii=False), encoding="utf-8")
+
+    with pytest.raises(FileExistsError, match="refusing to replace"):
+        build_unified_knowledge(knowledge_root, article_source, video_source)
+
+    assert original.read_text(encoding="utf-8") == "必须保留"
 
 
 def test_publishable_claim_filter_removes_fragments_and_chatty_opinions():
