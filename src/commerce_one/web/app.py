@@ -20,6 +20,7 @@ from commerce_one.judgment.decision_card import (
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
     list_latest_decision_reviews,
+    list_rule_effect_report,
     save_decision_review,
 )
 from commerce_one.judgment.combination_rules import diagnose_combination
@@ -48,8 +49,13 @@ def create_app(
             if app.state.knowledge_root:
                 sync_local_knowledge(conn, app.state.knowledge_root)
             cards = list_recent_decision_cards(conn)
+            rule_effect_report = list_rule_effect_report(conn)
             knowledge_counts = list_knowledge_layer_counts(conn)
-        return render_decision_cards_page(cards, knowledge_counts=knowledge_counts)
+        return render_decision_cards_page(
+            cards,
+            knowledge_counts=knowledge_counts,
+            rule_effect_report=rule_effect_report,
+        )
 
     @app.get("/knowledge/search")
     def knowledge_search(q: str, limit: int = 8) -> dict[str, object]:
@@ -182,9 +188,13 @@ def list_recent_decision_cards(
 
 
 def render_decision_cards_page(
-    cards: list[dict[str, Any]], *, knowledge_counts: dict[str, int] | None = None
+    cards: list[dict[str, Any]],
+    *,
+    knowledge_counts: dict[str, int] | None = None,
+    rule_effect_report: list[Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
+    rule_effect_report = rule_effect_report or []
     body = "\n".join(_render_card(card) for card in cards)
     if not body:
         body = '<section class="empty">暂无 decision cards。</section>'
@@ -273,6 +283,52 @@ def render_decision_cards_page(
       background: var(--panel);
       padding: 14px;
       margin-bottom: 14px;
+    }}
+    .rule-report {{
+      border: 1px solid var(--line);
+      background: var(--panel);
+      margin-bottom: 14px;
+    }}
+    .rule-report-head {{
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+    }}
+    .rule-report-title {{
+      color: var(--signal);
+      font-size: 13px;
+    }}
+    .rule-report-note {{
+      color: var(--muted);
+      font-size: 12px;
+      text-align: right;
+    }}
+    .rule-report-table {{
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }}
+    .rule-report-table th,
+    .rule-report-table td {{
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 9px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }}
+    .rule-report-table th:last-child,
+    .rule-report-table td:last-child {{
+      border-right: 0;
+    }}
+    .rule-report-table tr:last-child td {{
+      border-bottom: 0;
+    }}
+    .rule-report-empty {{
+      padding: 12px 14px;
+      color: var(--muted);
+      font-size: 13px;
     }}
     .identity-grid,
     .context-grid {{
@@ -507,6 +563,7 @@ def render_decision_cards_page(
     @media (max-width: 960px) {{
       header,
       .card-head,
+      .rule-report-head,
       .knowledge-status,
       .identity-grid,
       .context-grid,
@@ -527,6 +584,9 @@ def render_decision_cards_page(
       .section.basis {{
         border-top: 0;
       }}
+      .rule-report {{
+        overflow-x: auto;
+      }}
     }}
   </style>
 </head>
@@ -541,6 +601,7 @@ def render_decision_cards_page(
       <span>{knowledge_layers}</span>
     </section>
     {_render_intake_form()}
+    {_render_rule_effect_report(rule_effect_report)}
     <div class="cards">
       {body}
     </div>
@@ -590,6 +651,47 @@ def _render_intake_form() -> str:
     <button type="submit">生成行动卡</button>
   </div>
 </form>
+</section>"""
+
+
+def _render_rule_effect_report(rows: list[Any]) -> str:
+    if not rows:
+        table = '<div class="rule-report-empty">暂无规则回看数据。</div>'
+    else:
+        body = "".join(
+            f"""<tr>
+  <td>{escape(str(row.rule_id))}</td>
+  <td>{row.total_reviews}</td>
+  <td>{row.improved_count}</td>
+  <td>{row.unchanged_count}</td>
+  <td>{row.worse_count}</td>
+  <td>{row.inconclusive_count}</td>
+  <td>{escape(str(row.sample_status))}</td>
+  <td>{escape(str(row.latest_reviewed_at))}</td>
+</tr>"""
+            for row in rows
+        )
+        table = f"""<table class="rule-report-table">
+  <thead>
+    <tr>
+      <th>规则</th>
+      <th>回看数</th>
+      <th>改善</th>
+      <th>无变化</th>
+      <th>恶化</th>
+      <th>无法判断</th>
+      <th>状态</th>
+      <th>最近回看</th>
+    </tr>
+  </thead>
+  <tbody>{body}</tbody>
+</table>"""
+    return f"""<section class="rule-report">
+  <div class="rule-report-head">
+    <div class="rule-report-title">规则回看</div>
+    <div class="rule-report-note">只读统计，不自动改规则</div>
+  </div>
+  {table}
 </section>"""
 
 

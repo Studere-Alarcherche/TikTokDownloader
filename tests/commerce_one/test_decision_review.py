@@ -4,6 +4,7 @@ from commerce_one.core.db import connect, initialize_schema
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
     list_latest_decision_reviews,
+    list_rule_effect_report,
     save_decision_review,
 )
 
@@ -16,6 +17,20 @@ def _insert_card(conn, card_id: str = "dc_test") -> None:
         ) values (?, 'target', 'link', 'structured_diagnosis', '{}')
         """,
         (card_id,),
+    )
+    conn.commit()
+
+
+def _insert_card_payload(
+    conn, card_id: str, payload_json: str, *, created_at: str = "2026-06-14 10:00:00"
+) -> None:
+    conn.execute(
+        """
+        insert into decision_cards (
+          id, target_id, own_link_id, problem_type, payload_json, created_at
+        ) values (?, 'target', 'link', 'structured_diagnosis', ?, ?)
+        """,
+        (card_id, payload_json, created_at),
     )
     conn.commit()
 
@@ -103,3 +118,73 @@ def test_save_review_rejects_missing_decision_card(tmp_path):
                     action_executed=False,
                 ),
             )
+
+
+def test_rule_effect_report_groups_review_outcomes_by_rule(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        _insert_card_payload(
+            conn, "dc_d04_1", '{"id": "dc_d04_1", "diagnosis_rule_id": "D-04"}'
+        )
+        _insert_card_payload(
+            conn, "dc_d04_2", '{"id": "dc_d04_2", "diagnosis_rule_id": "D-04"}'
+        )
+        _insert_card_payload(
+            conn, "dc_d01_1", '{"id": "dc_d01_1", "diagnosis_rule_id": "D-01"}'
+        )
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_d04_1",
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_d04_2",
+                outcome="worse",
+                action_executed=True,
+            ),
+        )
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_d01_1",
+                outcome="inconclusive",
+                action_executed=False,
+            ),
+        )
+
+        report = list_rule_effect_report(conn)
+
+    assert [row.rule_id for row in report] == ["D-04", "D-01"]
+    assert report[0].total_reviews == 2
+    assert report[0].improved_count == 1
+    assert report[0].unchanged_count == 0
+    assert report[0].worse_count == 1
+    assert report[0].inconclusive_count == 0
+    assert report[0].sample_status == "样本不足"
+    assert report[1].total_reviews == 1
+    assert report[1].inconclusive_count == 1
+
+
+def test_rule_effect_report_falls_back_to_d00_for_old_cards(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        _insert_card_payload(conn, "dc_old", "{}")
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id="dc_old",
+                outcome="unchanged",
+                action_executed=False,
+            ),
+        )
+
+        report = list_rule_effect_report(conn)
+
+    assert len(report) == 1
+    assert report[0].rule_id == "D-00"
+    assert report[0].unchanged_count == 1

@@ -28,6 +28,18 @@ class DecisionReview:
     reviewed_at: str
 
 
+@dataclass(frozen=True)
+class RuleEffectReportRow:
+    rule_id: str
+    total_reviews: int
+    improved_count: int
+    unchanged_count: int
+    worse_count: int
+    inconclusive_count: int
+    latest_reviewed_at: str
+    sample_status: str
+
+
 def save_decision_review(
     conn: sqlite3.Connection, review_input: DecisionReviewInput
 ) -> str:
@@ -105,3 +117,48 @@ def list_latest_decision_reviews(
             reviewed_at=row["reviewed_at"],
         )
     return latest
+
+
+def list_rule_effect_report(
+    conn: sqlite3.Connection,
+) -> list[RuleEffectReportRow]:
+    rows = conn.execute(
+        """
+        select
+          coalesce(
+            json_extract(decision_cards.payload_json, '$.diagnosis_rule_id'),
+            'D-00'
+          ) as rule_id,
+          count(*) as total_reviews,
+          sum(case when decision_reviews.outcome = 'improved' then 1 else 0 end)
+            as improved_count,
+          sum(case when decision_reviews.outcome = 'unchanged' then 1 else 0 end)
+            as unchanged_count,
+          sum(case when decision_reviews.outcome = 'worse' then 1 else 0 end)
+            as worse_count,
+          sum(case when decision_reviews.outcome = 'inconclusive' then 1 else 0 end)
+            as inconclusive_count,
+          max(decision_reviews.reviewed_at) as latest_reviewed_at
+        from decision_reviews
+        join decision_cards
+          on decision_cards.id = decision_reviews.decision_card_id
+        group by rule_id
+        order by total_reviews desc, latest_reviewed_at desc, rule_id asc
+        """
+    ).fetchall()
+
+    return [
+        RuleEffectReportRow(
+            rule_id=row["rule_id"],
+            total_reviews=row["total_reviews"],
+            improved_count=row["improved_count"],
+            unchanged_count=row["unchanged_count"],
+            worse_count=row["worse_count"],
+            inconclusive_count=row["inconclusive_count"],
+            latest_reviewed_at=row["latest_reviewed_at"],
+            sample_status="样本不足"
+            if row["total_reviews"] < 5
+            else "可观察",
+        )
+        for row in rows
+    ]

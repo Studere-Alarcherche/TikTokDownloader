@@ -8,6 +8,10 @@ from commerce_one.judgment.decision_card import (
     build_decision_card,
     save_decision_card,
 )
+from commerce_one.judgment.decision_review import (
+    DecisionReviewInput,
+    save_decision_review,
+)
 from commerce_one.judgment.rule_guard import ProposedAction, RuleGuardInput
 from commerce_one.knowledge.cards import KnowledgeCard
 from commerce_one.knowledge.retrieval import RetrievedKnowledge
@@ -116,6 +120,60 @@ def test_home_page_uses_industrial_design_tokens(tmp_path):
     assert "IBM Plex Mono" in response.text
     assert "#00E676" in response.text
     assert "box-shadow" not in response.text
+    assert "暂无规则回看数据。" in response.text
+
+
+def test_home_page_renders_rule_effect_report(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前更像混合状态。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            diagnosis_rule_id="D-04",
+            match_reasons=["竞品变化包含降价", "最近动作包含提高投产"],
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=card.id,
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=card.id,
+                outcome="worse",
+                action_executed=True,
+            ),
+        )
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "规则回看" in response.text
+    assert "D-04" in response.text
+    assert "回看数" in response.text
+    assert "改善" in response.text
+    assert "恶化" in response.text
+    assert "样本不足" in response.text
 
 
 def test_home_page_syncs_and_reports_local_knowledge_library(tmp_path):
