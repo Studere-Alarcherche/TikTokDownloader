@@ -39,8 +39,12 @@ from commerce_one.judgment.structured_input import (
     StructuredDiagnosisInput,
     compile_structured_diagnosis,
 )
+from commerce_one.judgment.answer_acceptance import DEFAULT_ANSWER_ACCEPTANCE_CASES
+from commerce_one.knowledge.adapter_manifest import resolve_adapter_manifest
 from commerce_one.knowledge.local_library import (
+    KnowledgeHealth,
     LocalKnowledgeSyncResult,
+    get_knowledge_health,
     list_knowledge_layer_counts,
     sync_local_knowledge,
 )
@@ -58,15 +62,10 @@ def create_app(
     def home() -> str:
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
-            knowledge_sync = None
-            knowledge_error = ""
-            if app.state.knowledge_root:
-                try:
-                    knowledge_sync = sync_local_knowledge(
-                        conn, app.state.knowledge_root
-                    )
-                except (OSError, ValueError) as error:
-                    knowledge_error = str(error)
+            knowledge_health = _sync_knowledge_health(
+                conn,
+                app.state.knowledge_root,
+            )
             cards = list_recent_decision_cards(conn)
             knowledge_source_review_report = list_knowledge_source_review_report(conn)
             knowledge_source_review_report = (
@@ -83,16 +82,14 @@ def create_app(
                 conn, rule_revision_candidates
             )
             knowledge_counts = (
-                list_knowledge_layer_counts(conn) if knowledge_sync else {}
+                list_knowledge_layer_counts(conn)
+                if knowledge_health.get("status") in {"active", "rejected"}
+                else {}
             )
         return render_decision_cards_page(
             cards,
             knowledge_counts=knowledge_counts,
-            knowledge_health=_knowledge_health(
-                app.state.knowledge_root,
-                knowledge_sync,
-                knowledge_error,
-            ),
+            knowledge_health=knowledge_health,
             knowledge_source_review_report=knowledge_source_review_report,
             rule_effect_report=rule_effect_report,
             rule_revision_candidates=rule_revision_candidates,
@@ -259,27 +256,80 @@ def _require_knowledge_sync(
         ) from error
 
 
-def _knowledge_health(
+def _sync_knowledge_health(
+    conn: sqlite3.Connection,
     knowledge_root: Path | None,
-    sync_result: LocalKnowledgeSyncResult | None,
-    error: str,
-) -> dict[str, str]:
-    if sync_result is not None:
+) -> dict[str, object]:
+    if knowledge_root is None:
+        return _knowledge_health_payload(None, status="not_connected")
+
+    resolved_root = str(knowledge_root.resolve())
+    acceptance_total_count = 0
+    try:
+        manifest = resolve_adapter_manifest(knowledge_root)
+        if manifest.acceptance_suite_id == "default_answer_acceptance_v1":
+            acceptance_total_count = len(DEFAULT_ANSWER_ACCEPTANCE_CASES)
+        sync_local_knowledge(
+            conn,
+            knowledge_root,
+            require_acceptance=acceptance_total_count > 0,
+        )
+    except (OSError, ValueError) as error:
+        health = get_knowledge_health(
+            conn,
+            source_root=resolved_root,
+            acceptance_total_count=acceptance_total_count,
+        )
+        if health.status == "rejected":
+            return _knowledge_health_payload(health)
+        return _knowledge_health_payload(
+            None,
+            status="connection_failed",
+            error_message=str(error),
+            source_root=resolved_root,
+        )
+
+    health = get_knowledge_health(
+        conn,
+        source_root=resolved_root,
+        acceptance_total_count=acceptance_total_count,
+    )
+    return _knowledge_health_payload(health)
+
+
+def _knowledge_health_payload(
+    health: KnowledgeHealth | None,
+    *,
+    status: str = "",
+    error_message: str = "",
+    source_root: str = "",
+) -> dict[str, object]:
+    if health is None:
         return {
-            "status": (f"本地知识库：已连接 {sync_result.indexed_count} 份文档"),
-            "format": sync_result.source_format,
-            "root": sync_result.source_root,
-        }
-    if error:
-        return {
-            "status": "本地知识库：连接失败",
-            "format": error,
-            "root": str(knowledge_root or ""),
+            "status": status,
+            "adapter_id": "",
+            "manifest_origin": "",
+            "format": "",
+            "active_count": 0,
+            "candidate_count": 0,
+            "acceptance_passed": False,
+            "acceptance_passed_count": 0,
+            "acceptance_total_count": 0,
+            "error_message": error_message,
+            "root": source_root,
         }
     return {
-        "status": "本地知识库：未连接",
-        "format": "",
-        "root": "",
+        "status": health.status,
+        "adapter_id": health.adapter_id,
+        "manifest_origin": health.manifest_origin,
+        "format": health.source_format,
+        "active_count": health.active_count,
+        "candidate_count": health.candidate_count,
+        "acceptance_passed": health.acceptance_passed,
+        "acceptance_passed_count": health.acceptance_passed_count,
+        "acceptance_total_count": health.acceptance_total_count,
+        "error_message": health.error_message,
+        "root": health.source_root,
     }
 
 
@@ -412,7 +462,7 @@ def render_decision_cards_page(
     cards: list[dict[str, Any]],
     *,
     knowledge_counts: dict[str, int] | None = None,
-    knowledge_health: dict[str, str] | None = None,
+    knowledge_health: dict[str, object] | None = None,
     knowledge_source_review_report: list[Any] | None = None,
     rule_effect_report: list[Any] | None = None,
     rule_revision_candidates: list[Any] | None = None,
@@ -425,23 +475,9 @@ def render_decision_cards_page(
     body = "\n".join(_render_card(card) for card in cards)
     if not body:
         body = '<section class="empty">暂无 decision cards。</section>'
-    knowledge_total = sum(knowledge_counts.values())
-    knowledge_layers = " · ".join(
-        f"{escape(layer)} {count}" for layer, count in knowledge_counts.items()
-    )
-    knowledge_status = knowledge_health.get("status") or (
-        f"本地知识库：已连接 {knowledge_total} 份文档"
-        if knowledge_total
-        else "本地知识库：未连接"
-    )
-    knowledge_detail = " · ".join(
-        detail
-        for detail in (
-            knowledge_layers,
-            knowledge_health.get("format", ""),
-            knowledge_health.get("root", ""),
-        )
-        if detail
+    knowledge_strip = _render_knowledge_health_strip(
+        knowledge_health,
+        knowledge_counts,
     )
 
     return f"""<!doctype html>
@@ -498,23 +534,49 @@ def render_decision_cards_page(
       padding: 8px 10px;
       white-space: nowrap;
     }}
-    .knowledge-status {{
+    .knowledge-health {{
       display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 16px;
-      padding: 12px 0;
+      grid-template-columns: minmax(220px, 1.4fr) repeat(5, minmax(92px, .7fr));
       margin-bottom: 22px;
+      border-top: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
-      color: var(--muted);
-      font-size: 13px;
+      background: var(--panel);
     }}
-    .knowledge-status strong {{
-      color: var(--text);
-      font-weight: 500;
-    }}
-    .knowledge-status strong,
-    .knowledge-status span {{
+    .health-cell {{
       min-width: 0;
+      padding: 11px 12px;
+      border-right: 1px solid var(--line);
+    }}
+    .health-cell:last-child {{
+      border-right: 0;
+    }}
+    .health-label {{
+      display: block;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.2;
+    }}
+    .health-value {{
+      display: block;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }}
+    .health-value.ok {{
+      color: var(--signal);
+    }}
+    .health-value.failed {{
+      color: var(--risk);
+    }}
+    .health-detail {{
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.35;
       overflow-wrap: anywhere;
     }}
     .intake {{
@@ -881,11 +943,26 @@ def render_decision_cards_page(
       .card-head,
       .rule-report-head,
       .revision-candidates-head,
-      .knowledge-status,
       .identity-grid,
       .context-grid,
       .metrics-grid {{
         grid-template-columns: 1fr;
+      }}
+      .knowledge-health {{
+        grid-template-columns: 1fr 1fr;
+      }}
+      .health-cell {{
+        border-bottom: 1px solid var(--line);
+      }}
+      .health-cell:first-child {{
+        grid-column: 1 / -1;
+      }}
+      .health-cell:nth-child(odd) {{
+        border-right: 0;
+      }}
+      .health-cell:last-child {{
+        grid-column: 1 / -1;
+        border-bottom: 0;
       }}
       .section-grid {{
         grid-template-columns: 1fr;
@@ -916,10 +993,7 @@ def render_decision_cards_page(
       <h1>commerce-one 行动卡</h1>
       <div class="count">decision_cards: {len(cards)}</div>
     </header>
-    <section class="knowledge-status">
-      <strong>{escape(knowledge_status)}</strong>
-      <span>{escape(knowledge_detail)}</span>
-    </section>
+    {knowledge_strip}
     {_render_intake_form()}
     {_render_rule_revision_candidates(rule_revision_candidates)}
     {_render_knowledge_source_review_report(knowledge_source_review_report)}
@@ -930,6 +1004,80 @@ def render_decision_cards_page(
   </main>
 </body>
 </html>"""
+
+
+def _render_knowledge_health_strip(
+    health: dict[str, object],
+    knowledge_counts: dict[str, int],
+) -> str:
+    status = str(health.get("status") or "not_connected")
+    acceptance_total = int(health.get("acceptance_total_count") or 0)
+    acceptance_passed = bool(health.get("acceptance_passed"))
+    if status == "active" and acceptance_passed:
+        status_text = "全部验收通过"
+        status_class = "ok"
+    elif status == "active":
+        status_text = "知识索引已连接"
+        status_class = "ok"
+    elif status == "rejected":
+        status_text = "知识验收失败"
+        status_class = "failed"
+    elif status == "connection_failed":
+        status_text = "本地知识库连接失败"
+        status_class = "failed"
+    else:
+        status_text = "本地知识库未连接"
+        status_class = ""
+
+    origin = {
+        "built_in": "内置 manifest",
+        "external": "外部 manifest",
+    }.get(str(health.get("manifest_origin") or ""), "未配置")
+    acceptance_text = (
+        f"{int(health.get('acceptance_passed_count') or 0)} / {acceptance_total}"
+        if acceptance_total
+        else "未配置"
+    )
+    layer_text = " · ".join(
+        f"{layer} {count}" for layer, count in knowledge_counts.items()
+    )
+    detail = str(health.get("error_message") or "") or layer_text
+    root = str(health.get("root") or "")
+    if root:
+        detail = " · ".join(item for item in (detail, root) if item)
+
+    cells = (
+        ("知识状态", status_text, status_class, detail),
+        ("ADAPTER", str(health.get("adapter_id") or "未配置"), "", ""),
+        ("来源", origin, "", str(health.get("format") or "")),
+        ("ACTIVE", str(int(health.get("active_count") or 0)), "ok", ""),
+        ("CANDIDATE", str(int(health.get("candidate_count") or 0)), "", ""),
+        (
+            "保留案例",
+            acceptance_text,
+            "ok" if acceptance_passed else ("failed" if acceptance_total else ""),
+            "",
+        ),
+    )
+    rendered_cells = []
+    for label, value, value_class, cell_detail in cells:
+        detail_html = (
+            f'<span class="health-detail">{escape(cell_detail)}</span>'
+            if cell_detail
+            else ""
+        )
+        rendered_cells.append(
+            f"""<div class="health-cell">
+  <span class="health-label">{escape(label)}</span>
+  <strong class="health-value {value_class}">{escape(value)}</strong>
+  {detail_html}
+</div>"""
+        )
+    return (
+        '<section class="knowledge-health" aria-label="知识健康状态">'
+        + "".join(rendered_cells)
+        + "</section>"
+    )
 
 
 def _render_intake_form() -> str:

@@ -2,6 +2,7 @@ import pytest
 
 from commerce_one.core.db import connect, initialize_schema
 from commerce_one.knowledge.local_library import (
+    get_knowledge_health,
     list_knowledge_layer_counts,
     sync_local_knowledge,
 )
@@ -120,6 +121,80 @@ def test_initialize_schema_adds_adapter_audit_columns_to_existing_run_table(
 
     assert columns["adapter_id"]["dflt_value"] == "'legacy'"
     assert columns["manifest_origin"]["dflt_value"] == "'built_in'"
+
+
+def test_get_knowledge_health_reports_latest_active_run_and_index_counts(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_index_runs (
+              id, source_root, source_format, adapter_id, manifest_origin,
+              status, document_count, acceptance_json, activated_at
+            ) values (
+              'kir_active', '/knowledge/current', 'ai_judgment_yaml_v1',
+              'pdd-ai-judgment-yaml-v1', 'built_in', 'active', 829,
+              '{"errors": []}', current_timestamp
+            )
+            """
+        )
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id, layer, title, body, source_path, content_sha256,
+              source_modified_at, index_slot, index_run_id
+            ) values
+              ('active', 'skill', '活动知识', '有效内容', '/knowledge/active',
+               'active', 0, 'active', 'kir_active'),
+              ('candidate', 'skill', '候选知识', '候选内容', '/knowledge/candidate',
+               'candidate', 0, 'candidate', 'kir_candidate')
+            """
+        )
+        conn.commit()
+
+        health = get_knowledge_health(
+            conn,
+            source_root="/knowledge/current",
+            acceptance_total_count=5,
+        )
+
+    assert health.status == "active"
+    assert health.adapter_id == "pdd-ai-judgment-yaml-v1"
+    assert health.manifest_origin == "built_in"
+    assert health.active_count == 1
+    assert health.candidate_count == 1
+    assert health.acceptance_passed is True
+    assert health.acceptance_passed_count == 5
+    assert health.acceptance_total_count == 5
+
+
+def test_get_knowledge_health_reports_latest_rejected_run(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_index_runs (
+              id, source_root, source_format, adapter_id, manifest_origin,
+              status, document_count, acceptance_json, error_message
+            ) values (
+              'kir_rejected', '/knowledge/current', 'ai_judgment_yaml_v2',
+              'custom-v2', 'external', 'rejected', 4,
+              '{"errors": ["missing guard"]}', 'missing guard'
+            )
+            """
+        )
+        conn.commit()
+
+        health = get_knowledge_health(
+            conn,
+            source_root="/knowledge/current",
+            acceptance_total_count=5,
+        )
+
+    assert health.status == "rejected"
+    assert health.acceptance_passed is False
+    assert health.acceptance_passed_count == 0
+    assert health.error_message == "missing guard"
 
 
 def test_external_adapter_manifest_maps_renamed_yaml_directory_and_audits_run(

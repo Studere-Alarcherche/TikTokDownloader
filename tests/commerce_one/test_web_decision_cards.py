@@ -24,6 +24,63 @@ from commerce_one.knowledge.retrieval import RetrievedKnowledge
 from commerce_one.web.app import create_app
 
 
+def _write_strict_ai_knowledge(root):
+    for dirname in (
+        "00_core",
+        "01_router",
+        "02_concepts",
+        "03_rules",
+        "04_skills",
+        "06_packs",
+    ):
+        (root / dirname).mkdir(parents=True)
+    broad_terms = (
+        "链接不动 改SKU 曝光 花费 下降 衰败 投产 放量 点击率 转化率 "
+        "订单 亏损 竞品 降价 主图 SKU 最近动作"
+    )
+    (root / "00_core" / "database-core.yaml").write_text(
+        "---\ndatabase_core:\n  id: pdd-ai-first-judgement-core\n",
+        encoding="utf-8",
+    )
+    (root / "01_router" / "router-index.yaml").write_text(
+        f"---\nrouters:\n- id: all_routes\n  query_triggers: [{broad_terms}]\n",
+        encoding="utf-8",
+    )
+    (root / "02_concepts" / "metric-index.yaml").write_text(
+        f"---\nmetrics:\n- id: linked_metrics\n  definition: {broad_terms}\n",
+        encoding="utf-8",
+    )
+    (root / "03_rules" / "action-guards.yaml").write_text(
+        f"---\nguards:\n- id: all_guards\n  rule: {broad_terms}\n",
+        encoding="utf-8",
+    )
+    (root / "03_rules" / "rule-index.yaml").write_text(
+        f"---\nrules:\n- id: all_rules\n  rule: {broad_terms}\n",
+        encoding="utf-8",
+    )
+    (root / "04_skills" / "pdd-link-diagnosis.skill.yaml").write_text(
+        f"""---
+skill:
+  id: pdd-link-diagnosis
+  name: 拼多多链接诊断
+  scenario: link_diagnosis
+query_terms:
+- {broad_terms}
+""",
+        encoding="utf-8",
+    )
+    (root / "06_packs" / "link-diagnosis.pack.yaml").write_text(
+        f"""---
+pack:
+  id: link-diagnosis
+  scenario: 拼多多链接诊断
+query_terms:
+- {broad_terms}
+""",
+        encoding="utf-8",
+    )
+
+
 def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     card = build_decision_card(
@@ -602,13 +659,32 @@ status: "可复用SOP"
     response = TestClient(create_app(db_path, knowledge_root=knowledge_root)).get("/")
 
     assert response.status_code == 200
-    assert "本地知识库：已连接 1 份文档" in response.text
+    assert "知识索引已连接" in response.text
+    assert "pdd-legacy-markdown-v1" in response.text
+    assert "内置 manifest" in response.text
+    assert ">1<" in response.text
+    assert "未配置" in response.text
     assert "sop 1" in response.text
-    assert "legacy_markdown_v1" in response.text
     assert str(knowledge_root) in response.text
 
 
 def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    knowledge_root = tmp_path / "AI经营判断核心"
+    _write_strict_ai_knowledge(knowledge_root)
+
+    response = TestClient(create_app(db_path, knowledge_root=knowledge_root)).get("/")
+
+    assert response.status_code == 200
+    assert "全部验收通过" in response.text
+    assert "pdd-ai-judgment-yaml-v1" in response.text
+    assert "内置 manifest" in response.text
+    assert ">7<" in response.text
+    assert ">0<" in response.text
+    assert "5 / 5" in response.text
+
+
+def test_home_page_reports_rejected_strict_knowledge_sync(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     knowledge_root = tmp_path / "AI经营判断核心"
     core_dir = knowledge_root / "00_core"
@@ -616,30 +692,21 @@ def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
     core_dir.mkdir(parents=True)
     router_dir.mkdir(parents=True)
     (core_dir / "database-core.yaml").write_text(
-        """---
-database_core:
-  id: pdd-ai-first-judgement-core
-  name: 拼多多经营判断数据库核心
-""",
+        "---\ndatabase_core:\n  id: incomplete\n",
         encoding="utf-8",
     )
     (router_dir / "router-index.yaml").write_text(
-        """---
-routers:
-- id: traffic_drop
-  query_triggers:
-  - 掉量
-  - 曝光下降
-""",
+        "---\nrouters:\n- id: traffic_drop\n  query_triggers: [掉量]\n",
         encoding="utf-8",
     )
 
     response = TestClient(create_app(db_path, knowledge_root=knowledge_root)).get("/")
 
     assert response.status_code == 200
-    assert "本地知识库：已连接 2 份文档" in response.text
-    assert "ai_judgment_yaml_v1" in response.text
-    assert str(knowledge_root) in response.text
+    assert "知识验收失败" in response.text
+    assert "全部验收通过" not in response.text
+    assert "CANDIDATE" in response.text
+    assert ">2<" in response.text
 
 
 def test_home_page_reports_invalid_knowledge_connection_without_stale_count(
@@ -665,9 +732,19 @@ def test_home_page_reports_invalid_knowledge_connection_without_stale_count(
     response = TestClient(create_app(db_path, knowledge_root=missing_root)).get("/")
 
     assert response.status_code == 200
-    assert "本地知识库：连接失败" in response.text
-    assert "已连接 1 份文档" not in response.text
+    assert "本地知识库连接失败" in response.text
+    assert "知识索引已连接" not in response.text
     assert str(missing_root) in response.text
+
+
+def test_home_page_reports_unconfigured_knowledge_library(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "本地知识库未连接" in response.text
+    assert 'aria-label="知识健康状态"' in response.text
 
 
 def test_knowledge_search_endpoint_returns_routed_documents(tmp_path):

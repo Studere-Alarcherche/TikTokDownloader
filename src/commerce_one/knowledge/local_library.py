@@ -50,6 +50,22 @@ class LocalKnowledgeSyncResult:
 
 
 @dataclass(frozen=True)
+class KnowledgeHealth:
+    adapter_id: str
+    manifest_origin: str
+    source_format: str
+    status: str
+    document_count: int
+    active_count: int
+    candidate_count: int
+    acceptance_passed: bool
+    acceptance_passed_count: int
+    acceptance_total_count: int
+    error_message: str
+    source_root: str
+
+
+@dataclass(frozen=True)
 class CanonicalKnowledgeDocument:
     id: str
     layer: str
@@ -252,6 +268,79 @@ def evaluate_candidate_answer_acceptance(conn: sqlite3.Connection) -> list[str]:
             f"answer acceptance failed for {result.case_id}: {'; '.join(result.errors)}"
         )
     return errors
+
+
+def get_knowledge_health(
+    conn: sqlite3.Connection,
+    *,
+    source_root: str,
+    acceptance_total_count: int,
+) -> KnowledgeHealth:
+    row = conn.execute(
+        """
+        select
+          adapter_id,
+          manifest_origin,
+          source_format,
+          status,
+          document_count,
+          acceptance_json,
+          error_message,
+          source_root
+        from knowledge_index_runs
+        where source_root = ?
+        order by created_at desc, id desc
+        limit 1
+        """,
+        (source_root,),
+    ).fetchone()
+    counts = {
+        item["index_slot"]: item["count"]
+        for item in conn.execute(
+            """
+            select index_slot, count(*) as count
+            from knowledge_documents
+            group by index_slot
+            """
+        )
+    }
+    if row is None:
+        return KnowledgeHealth(
+            adapter_id="",
+            manifest_origin="",
+            source_format="",
+            status="not_connected",
+            document_count=0,
+            active_count=counts.get("active", 0),
+            candidate_count=counts.get("candidate", 0),
+            acceptance_passed=False,
+            acceptance_passed_count=0,
+            acceptance_total_count=acceptance_total_count,
+            error_message="",
+            source_root=source_root,
+        )
+
+    acceptance = json.loads(row["acceptance_json"] or "{}")
+    acceptance_errors = acceptance.get("errors", [])
+    acceptance_passed = (
+        row["status"] == "active"
+        and acceptance_total_count > 0
+        and not acceptance_errors
+    )
+    return KnowledgeHealth(
+        adapter_id=row["adapter_id"],
+        manifest_origin=row["manifest_origin"],
+        source_format=row["source_format"],
+        status=row["status"],
+        document_count=row["document_count"],
+        active_count=counts.get("active", 0),
+        candidate_count=counts.get("candidate", 0),
+        acceptance_passed=acceptance_passed,
+        acceptance_passed_count=(acceptance_total_count if acceptance_passed else 0),
+        acceptance_total_count=acceptance_total_count,
+        error_message=row["error_message"],
+        source_root=row["source_root"],
+    )
 
 
 def _load_legacy_markdown_documents(

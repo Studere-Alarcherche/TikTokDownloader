@@ -59,17 +59,18 @@
 | 37 真实案例答案质量验收 | done | 将结构化经营案例跑成 Decision Card，并校验判断、缺口、动作、禁止、依据和回看窗口 | 103 tests passed；真实核心 answer acceptance 通过，829 active / 0 candidate | 不需要用户提供材料 |
 | 38 真实案例保留验收集扩展 | done | 将默认答案验收从 1 个案例扩展到 5 个核心误判场景 | 104 tests passed；真实核心 expanded answer suite 通过，829 active / 0 candidate | 不需要用户提供材料 |
 | 39 知识适配器 Manifest | done | 让目录和格式变化通过显式解析契约接入，不修改检索和判断核心 | 112 tests passed；真实核心使用内置 adapter，829 active / 0 candidate | 不需要用户提供材料 |
+| 40 知识健康状态条 | done | 在工作台直接显示 adapter、来源、active/candidate 和保留案例验收，不用从日志推断知识是否可用 | 116 tests passed；真实核心显示 829 active / 0 candidate / 5 of 5；桌面与 390px Browser 无横向溢出、console 无 error，诊断提交生成 D-04 | 不需要用户提供材料 |
 
 ## 当前检查点
 
-当前节点：`知识适配器 Manifest 完成`
+当前节点：`知识健康状态条完成`
 
-整体 MVP 进度：`90%`
+整体 MVP 进度：`92%`
 
-目标：让未来知识库目录、格式和层级变化通过显式 manifest 接入，而不是继续修改同步核心。
+目标：让工作台直接回答当前知识版本是否可用、由哪个适配器读取、是否存在候选索引，以及保留案例是否通过。
 
-当前状态：外部 `commerce-one-adapter.yaml` 优先、内置 manifest 兜底；运行账本记录 adapter id 和来源；真实核心通过内置 `pdd-ai-judgment-yaml-v1` 解析并严格验收，829 个知识单元处于 active，candidate 清空。
+当前状态：真实核心通过内置 `pdd-ai-judgment-yaml-v1` 严格同步；状态条显示 829 active、0 candidate、5 / 5，并覆盖健康、拒绝、连接失败和未配置状态。
 
-下一步：把当前 adapter、索引版本和保留案例验收结果做成工作台只读状态区。
+下一步：将保留案例总数下钻为失败案例明细，但继续保持只读，不让工作台自动修改知识库。
 
 是否需要用户提供材料：不需要用户提供材料。
