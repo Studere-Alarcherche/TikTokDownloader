@@ -63,6 +63,8 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
                 )
             ],
             review_after_hours=48,
+            diagnosis_rule_id="D-01",
+            match_reasons=["点击率稳定", "转化率下降"],
             retrieved_knowledge=[
                 RetrievedKnowledge(
                     document_id="2bbcede25454d4162b44487524ba86a6d",
@@ -95,6 +97,9 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
     assert "/knowledge/SK-04.md" in response.text
     assert '<section class="section basis">' in response.text
     assert "scale_spend" in response.text
+    assert "命中原因" in response.text
+    assert "点击率稳定" in response.text
+    assert f'action="/decision-cards/{card.id}/reviews"' in response.text
     assert "BI" not in response.text
 
 
@@ -249,3 +254,85 @@ status: "规范化电商 Skill"
     assert "利润未知，不能判断是否继续烧、放量或提投产。" in home.text
     assert "SKU 成交结构缺失，不能判断低价 SKU 或主销 SKU 是否被影响。" in home.text
     assert "SK-04 数据诊断" in home.text
+    assert "竞品变化包含降价" in home.text
+    assert "最近动作包含提高投产" in home.text
+
+
+def test_post_review_appends_and_renders_latest_result(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前先观察。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            match_reasons=["未命中已定义的组合规则"],
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+
+    client = TestClient(create_app(db_path))
+    response = client.post(
+        f"/decision-cards/{card.id}/reviews",
+        data={
+            "outcome": "improved",
+            "action_executed": "on",
+            "observed_metrics": "转化率回升 8%",
+            "notes": "只调整主销 SKU 优惠",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    home = client.get("/")
+    assert "结果：改善" in home.text
+    assert "动作：已执行" in home.text
+    assert "转化率回升 8%" in home.text
+    assert "只调整主销 SKU 优惠" in home.text
+
+
+def test_post_review_rejects_invalid_outcome(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into decision_cards (
+              id, target_id, own_link_id, problem_type, payload_json
+            ) values ('dc_test', 'target', 'link', 'test', '{}')
+            """
+        )
+        conn.commit()
+
+    response = TestClient(create_app(db_path)).post(
+        "/decision-cards/dc_test/reviews",
+        data={"outcome": "great"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_post_review_rejects_missing_decision_card(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).post(
+        "/decision-cards/dc_missing/reviews",
+        data={"outcome": "inconclusive"},
+    )
+
+    assert response.status_code == 404

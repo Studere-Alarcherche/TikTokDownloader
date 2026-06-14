@@ -52,6 +52,10 @@ def test_d04_mixed_price_and_roi_adjustment_has_highest_priority():
     assert "价格压力" in result.judgment
     assert "投产调整" in result.judgment
     assert len(result.proposed_actions) == 1
+    assert result.match_reasons == [
+        "竞品变化包含降价",
+        "最近动作包含提高投产",
+    ]
 
 
 def test_d01_stable_ctr_and_down_conversion_prioritizes_post_click_pressure():
@@ -86,3 +90,4 @@ def test_d00_keeps_conservative_fallback():
     assert result.rule_id == "D-00"
     assert result.proposed_actions == []
     assert result.judgment == "当前不做强动作，先补齐关键证据。"
+    assert result.match_reasons == ["未命中已定义的组合规则"]

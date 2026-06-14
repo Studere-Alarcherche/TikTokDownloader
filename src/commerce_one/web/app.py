@@ -8,7 +8,7 @@ import re
 import sqlite3
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from commerce_one.core.db import connect, initialize_schema
@@ -16,6 +16,11 @@ from commerce_one.judgment.decision_card import (
     DecisionCardInput,
     build_decision_card,
     save_decision_card,
+)
+from commerce_one.judgment.decision_review import (
+    DecisionReviewInput,
+    list_latest_decision_reviews,
+    save_decision_review,
 )
 from commerce_one.judgment.combination_rules import diagnose_combination
 from commerce_one.judgment.structured_input import (
@@ -110,10 +115,36 @@ def create_app(
                     review_after_hours=48,
                     retrieved_knowledge=retrieved_knowledge,
                     diagnosis_rule_id=diagnosis.rule_id,
+                    match_reasons=diagnosis.match_reasons,
                     business_forbidden_actions=diagnosis.forbidden_actions,
                 )
             )
             save_decision_card(conn, card)
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/decision-cards/{decision_card_id}/reviews")
+    async def create_decision_review(
+        decision_card_id: str, request: Request
+    ) -> RedirectResponse:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        review_input = DecisionReviewInput(
+            decision_card_id=decision_card_id,
+            outcome=_form_value(form, "outcome"),
+            action_executed="action_executed" in form,
+            observed_metrics=_form_value(form, "observed_metrics"),
+            notes=_form_value(form, "notes"),
+        )
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            try:
+                save_decision_review(conn, review_input)
+            except ValueError as error:
+                status_code = (
+                    404 if str(error).startswith("decision card not found") else 400
+                )
+                raise HTTPException(
+                    status_code=status_code, detail=str(error)
+                ) from error
         return RedirectResponse("/", status_code=303)
 
     return app
@@ -131,7 +162,23 @@ def list_recent_decision_cards(
         """,
         (limit,),
     ).fetchall()
-    return [json.loads(row["payload_json"]) for row in rows]
+    cards = [json.loads(row["payload_json"]) for row in rows]
+    latest_reviews = list_latest_decision_reviews(
+        conn, [str(card.get("id", "")) for card in cards]
+    )
+    for card in cards:
+        review = latest_reviews.get(str(card.get("id", "")))
+        if review is None:
+            continue
+        card["latest_review"] = {
+            "id": review.id,
+            "outcome": review.outcome,
+            "action_executed": review.action_executed,
+            "observed_metrics": review.observed_metrics,
+            "notes": review.notes,
+            "reviewed_at": review.reviewed_at,
+        }
+    return cards
 
 
 def render_decision_cards_page(
@@ -343,6 +390,12 @@ def render_decision_cards_page(
       color: var(--signal);
       margin-right: 8px;
     }}
+    .match-reasons {{
+      margin-top: 9px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }}
     .section-grid {{
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -411,6 +464,39 @@ def render_decision_cards_page(
     }}
     .risk {{
       color: var(--risk);
+    }}
+    .review-panel {{
+      display: grid;
+      gap: 10px;
+    }}
+    .latest-review {{
+      display: grid;
+      gap: 5px;
+      border-left: 2px solid var(--signal);
+      padding-left: 8px;
+    }}
+    .review-form {{
+      display: grid;
+      gap: 7px;
+    }}
+    .review-form select {{
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 0;
+      background: #050604;
+      color: var(--text);
+      font: inherit;
+      padding: 8px;
+    }}
+    .review-form .executed {{
+      display: flex;
+      grid-template-columns: none;
+      flex-direction: row;
+      align-items: center;
+      gap: 7px;
+    }}
+    .review-form button {{
+      width: 100%;
     }}
     .empty {{
       border: 1px solid var(--line);
@@ -540,7 +626,10 @@ def _form_value(
 def _render_card(card: dict[str, Any]) -> str:
     return f"""<article>
   <div class="card-head">
-    <div><span class="rule-id">{escape(str(card.get("diagnosis_rule_id", "D-00")))}</span>{escape(str(card.get("judgment", "")))}</div>
+    <div>
+      <div><span class="rule-id">{escape(str(card.get("diagnosis_rule_id", "D-00")))}</span>{escape(str(card.get("judgment", "")))}</div>
+      {_render_match_reasons(card.get("match_reasons", []))}
+    </div>
     <div class="ids">{escape(str(card.get("target_id", "")))} / {escape(str(card.get("own_link_id", "")))}</div>
   </div>
   <div class="section-grid">
@@ -549,10 +638,17 @@ def _render_card(card: dict[str, Any]) -> str:
     {_render_section("缺口", _items(card.get("gaps", []), "reason"))}
     {_render_section("动作", card.get("recommended_action", ""))}
     {_render_section("禁止", _plain_items(card.get("forbidden_actions", [])), risk=True)}
-    {_render_section("回看", _review_text(card.get("review_plan", {})))}
+    {_render_section("回看", _render_review_panel(card))}
     {_render_section("依据", _basis_items(card.get("basis", [])), section_class="basis")}
   </div>
 </article>"""
+
+
+def _render_match_reasons(match_reasons: object) -> str:
+    if not isinstance(match_reasons, list) or not match_reasons:
+        return ""
+    reasons = " · ".join(escape(str(reason)) for reason in match_reasons)
+    return f'<div class="match-reasons">命中原因：{reasons}</div>'
 
 
 def _render_section(
@@ -617,6 +713,55 @@ def _review_text(review_plan: object) -> str:
     if hours is None:
         return ""
     return escape(f"{hours} 小时后回看")
+
+
+def _render_review_panel(card: dict[str, Any]) -> str:
+    card_id = escape(str(card.get("id", "")))
+    plan = _review_text(card.get("review_plan", {}))
+    latest = _render_latest_review(card.get("latest_review"))
+    return f"""<div class="review-panel">
+  <div>{plan}</div>
+  {latest}
+  <form class="review-form" method="post" action="/decision-cards/{card_id}/reviews">
+    <select name="outcome" aria-label="回看结果">
+      <option value="improved">改善</option>
+      <option value="unchanged">无变化</option>
+      <option value="worse">恶化</option>
+      <option value="inconclusive">无法判断</option>
+    </select>
+    <label class="executed"><input type="checkbox" name="action_executed"> 已执行动作</label>
+    <input name="observed_metrics" placeholder="观察指标">
+    <input name="notes" placeholder="回看备注">
+    <button type="submit">记录回看</button>
+  </form>
+</div>"""
+
+
+def _render_latest_review(latest_review: object) -> str:
+    if not isinstance(latest_review, dict):
+        return ""
+    outcome_labels = {
+        "improved": "改善",
+        "unchanged": "无变化",
+        "worse": "恶化",
+        "inconclusive": "无法判断",
+    }
+    outcome = outcome_labels.get(
+        str(latest_review.get("outcome", "")), "无法判断"
+    )
+    action = "已执行" if latest_review.get("action_executed") else "未执行"
+    metrics = escape(str(latest_review.get("observed_metrics", "")))
+    notes = escape(str(latest_review.get("notes", "")))
+    details = "".join(
+        f"<div>{label}：{value}</div>"
+        for label, value in (("指标", metrics), ("备注", notes))
+        if value
+    )
+    return f"""<div class="latest-review">
+  <div>结果：{escape(outcome)}</div>
+  <div>动作：{action}</div>
+  {details}
+</div>"""
 
 
 def _source_ref(document_id: str, source_path: str) -> str:

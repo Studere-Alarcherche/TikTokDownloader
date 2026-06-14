@@ -125,6 +125,18 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           created_at text not null default current_timestamp
         );
 
+        create table if not exists decision_reviews (
+          id text primary key,
+          decision_card_id text not null references decision_cards(id),
+          outcome text not null check (
+            outcome in ('improved', 'unchanged', 'worse', 'inconclusive')
+          ),
+          action_executed integer not null check (action_executed in (0, 1)),
+          observed_metrics text not null default '',
+          notes text not null default '',
+          reviewed_at text not null default current_timestamp
+        );
+
         create table if not exists knowledge_documents (
           id text primary key,
           layer text not null,

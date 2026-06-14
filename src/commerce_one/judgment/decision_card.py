@@ -43,6 +43,7 @@ class DecisionCardInput:
     review_after_hours: int
     retrieved_knowledge: list[RetrievedKnowledge] = field(default_factory=list)
     diagnosis_rule_id: str = "D-00"
+    match_reasons: list[str] = field(default_factory=list)
     business_forbidden_actions: list[str] = field(default_factory=list)
 
 
@@ -63,6 +64,7 @@ class DecisionCard:
     guard_violations: list[str]
     retrieved_knowledge: list[RetrievedKnowledge] = field(default_factory=list)
     diagnosis_rule_id: str = "D-00"
+    match_reasons: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -71,6 +73,7 @@ class DecisionCard:
             "own_link_id": self.own_link_id,
             "problem_type": self.problem_type,
             "diagnosis_rule_id": self.diagnosis_rule_id,
+            "match_reasons": self.match_reasons,
             "section_order": self.section_order,
             "judgment": self.judgment,
             "evidence": [
@@ -140,6 +143,7 @@ def build_decision_card(card_input: DecisionCardInput) -> DecisionCard:
         guard_violations=guard_result.violations,
         retrieved_knowledge=card_input.retrieved_knowledge,
         diagnosis_rule_id=card_input.diagnosis_rule_id,
+        match_reasons=card_input.match_reasons,
     )
 
 

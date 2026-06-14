@@ -200,6 +200,7 @@ def test_build_decision_card_includes_rule_id_and_business_forbidden_actions():
             knowledge_cards=[],
             review_after_hours=48,
             diagnosis_rule_id="D-02",
+            match_reasons=["曝光下降", "花费下降", "点击率稳定"],
             business_forbidden_actions=[
                 "不要因为掉量直接判衰败",
                 "不要因为掉量直接判衰败",
@@ -210,4 +211,5 @@ def test_build_decision_card_includes_rule_id_and_business_forbidden_actions():
     payload = card.as_dict()
 
     assert payload["diagnosis_rule_id"] == "D-02"
+    assert payload["match_reasons"] == ["曝光下降", "花费下降", "点击率稳定"]
     assert payload["forbidden_actions"] == ["不要因为掉量直接判衰败"]

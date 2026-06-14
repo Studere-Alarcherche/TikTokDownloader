@@ -15,6 +15,7 @@ class DiagnosisResult:
     judgment: str
     proposed_actions: list[ProposedAction]
     forbidden_actions: list[str]
+    match_reasons: list[str]
 
 
 def diagnose_combination(compiled: CompiledDiagnosis) -> DiagnosisResult:
@@ -36,6 +37,10 @@ def diagnose_combination(compiled: CompiledDiagnosis) -> DiagnosisResult:
             ],
             forbidden_actions=COMMON_FORBIDDEN
             + ["利润未知时不要继续烧、放量或提投产"],
+            match_reasons=[
+                "竞品变化包含降价",
+                "最近动作包含提高投产",
+            ],
         )
 
     if trends["ctr"] == "flat" and trends["conversion"] == "down":
@@ -52,6 +57,7 @@ def diagnose_combination(compiled: CompiledDiagnosis) -> DiagnosisResult:
                 )
             ],
             forbidden_actions=COMMON_FORBIDDEN + ["不要优先改主图"],
+            match_reasons=["点击率稳定", "转化率下降"],
         )
 
     if (
@@ -73,6 +79,7 @@ def diagnose_combination(compiled: CompiledDiagnosis) -> DiagnosisResult:
             ],
             forbidden_actions=COMMON_FORBIDDEN
             + ["不要因为掉量直接判衰败", "不要直接降投产续命"],
+            match_reasons=["曝光下降", "花费下降", "点击率稳定"],
         )
 
     if trends["ctr"] == "down" and trends["conversion"] == "flat":
@@ -89,6 +96,7 @@ def diagnose_combination(compiled: CompiledDiagnosis) -> DiagnosisResult:
                 )
             ],
             forbidden_actions=COMMON_FORBIDDEN + ["不要优先改价"],
+            match_reasons=["点击率下降", "转化率稳定"],
         )
 
     return DiagnosisResult(
@@ -96,6 +104,7 @@ def diagnose_combination(compiled: CompiledDiagnosis) -> DiagnosisResult:
         judgment="当前不做强动作，先补齐关键证据。",
         proposed_actions=[],
         forbidden_actions=COMMON_FORBIDDEN,
+        match_reasons=["未命中已定义的组合规则"],
     )
 
 
