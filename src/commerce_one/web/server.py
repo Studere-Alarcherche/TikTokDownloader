@@ -19,7 +19,7 @@ def get_knowledge_root() -> Path | None:
         return Path(configured)
 
     default = Path(
-        "/Users/apple/Documents/Proustian/content/Operations/拼多多运营/知识库"
+        "/Users/apple/Documents/Proustian/content/Operations/拼多多运营/AI经营判断核心"
     )
     return default if default.exists() else None
 

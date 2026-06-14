@@ -3,6 +3,8 @@ from commerce_one.knowledge.local_library import (
     list_knowledge_layer_counts,
     sync_local_knowledge,
 )
+from commerce_one.knowledge.retrieval import retrieve_knowledge
+import pytest
 
 
 def test_sync_local_knowledge_indexes_operational_layers_idempotently(tmp_path):
@@ -83,3 +85,151 @@ def test_initialize_schema_creates_knowledge_documents_table(tmp_path):
         ).fetchall()
 
     assert "knowledge_documents" in {row["name"] for row in rows}
+
+
+def test_sync_local_knowledge_indexes_ai_judgment_yaml_and_removes_stale_rows(
+    tmp_path,
+):
+    root = tmp_path / "AI经营判断核心"
+    router_dir = root / "01_router"
+    guard_dir = root / "03_rules"
+    skill_dir = root / "04_skills"
+    pack_dir = root / "06_packs"
+    for directory in (router_dir, guard_dir, skill_dir, pack_dir):
+        directory.mkdir(parents=True)
+
+    (router_dir / "router-index.yaml").write_text(
+        """---
+routers:
+- id: change_sku_or_not
+  query_triggers:
+  - 链接不动
+  - 改SKU
+  concepts:
+  - SKU承接
+""",
+        encoding="utf-8",
+    )
+    (guard_dir / "action-guards.yaml").write_text(
+        """---
+guards:
+- id: no_sku_unverified_price_pressure_high
+  rule: SKU 未核验时，不把价格压力直接判为高。
+""",
+        encoding="utf-8",
+    )
+    (skill_dir / "pdd-link-diagnosis.skill.yaml").write_text(
+        """---
+skill:
+  id: pdd-link-diagnosis
+  name: 拼多多链接诊断
+  scenario: link_diagnosis
+query_terms:
+- SKU
+input_required:
+  minimum:
+  - orders
+""",
+        encoding="utf-8",
+    )
+    (pack_dir / "link-diagnosis.pack.yaml").write_text(
+        """---
+pack:
+  id: link-diagnosis
+  scenario: 拼多多链接诊断
+query_terms:
+- SKU
+must_apply_guards:
+- no_sku_unverified_price_pressure_high
+""",
+        encoding="utf-8",
+    )
+
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id, layer, title, body, source_path, content_sha256,
+              source_modified_at
+            ) values (
+              'stale', 'skill', '旧知识', '旧内容',
+              '/missing/旧知识.md', 'old', 0
+            )
+            """
+        )
+        conn.commit()
+
+        result = sync_local_knowledge(conn, root)
+        rows = conn.execute(
+            """
+            select
+              id, layer, title, topic, status, source_path, source_fragment
+            from knowledge_documents
+            order by layer, title
+            """
+        ).fetchall()
+        retrieved = retrieve_knowledge(
+            conn, query="这个链接不动，要不要改SKU？", limit=8
+        )
+
+    assert result.indexed_count == 4
+    assert result.layer_counts == {
+        "guard": 1,
+        "pack": 1,
+        "router": 1,
+        "skill": 1,
+    }
+    assert "stale" not in {row["id"] for row in rows}
+    assert {row["source_fragment"] for row in rows} == {
+        "change_sku_or_not",
+        "link-diagnosis",
+        "no_sku_unverified_price_pressure_high",
+        "pdd-link-diagnosis",
+    }
+    assert {row["title"] for row in rows} == {
+        "change_sku_or_not",
+        "link-diagnosis",
+        "no_sku_unverified_price_pressure_high",
+        "拼多多链接诊断",
+    }
+    assert {item.layer for item in retrieved} >= {
+        "guard",
+        "pack",
+        "router",
+        "skill",
+    }
+
+
+def test_invalid_yaml_candidate_is_rejected_without_replacing_active_index(
+    tmp_path,
+):
+    root = tmp_path / "AI经营判断核心"
+    core_dir = root / "00_core"
+    core_dir.mkdir(parents=True)
+    (core_dir / "database-core.yaml").write_text(
+        "database_core: [broken",
+        encoding="utf-8",
+    )
+
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id, layer, title, body, source_path, content_sha256,
+              source_modified_at
+            ) values (
+              'active', 'skill', '当前有效知识', '有效内容',
+              '/knowledge/active.md', 'active', 0
+            )
+            """
+        )
+        conn.commit()
+
+        with pytest.raises(ValueError, match="invalid YAML knowledge source"):
+            sync_local_knowledge(conn, root)
+        rows = conn.execute("select id, title from knowledge_documents").fetchall()
+
+    assert [(row["id"], row["title"]) for row in rows] == [("active", "当前有效知识")]

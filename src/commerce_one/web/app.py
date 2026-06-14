@@ -19,15 +19,18 @@ from commerce_one.judgment.decision_card import (
 )
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    KnowledgeSourceReviewNoteInput,
     RuleCandidateProcessingInput,
     RuleReviewNoteInput,
     list_latest_decision_reviews,
+    list_latest_knowledge_source_review_notes,
     list_latest_rule_candidate_processing,
     list_latest_rule_review_notes,
     list_knowledge_source_review_report,
     list_rule_effect_report,
     list_rule_revision_candidates,
     save_rule_candidate_processing,
+    save_knowledge_source_review_note,
     save_rule_review_note,
     save_decision_review,
 )
@@ -37,6 +40,7 @@ from commerce_one.judgment.structured_input import (
     compile_structured_diagnosis,
 )
 from commerce_one.knowledge.local_library import (
+    LocalKnowledgeSyncResult,
     list_knowledge_layer_counts,
     sync_local_knowledge,
 )
@@ -54,11 +58,21 @@ def create_app(
     def home() -> str:
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
+            knowledge_sync = None
+            knowledge_error = ""
             if app.state.knowledge_root:
-                sync_local_knowledge(conn, app.state.knowledge_root)
+                try:
+                    knowledge_sync = sync_local_knowledge(
+                        conn, app.state.knowledge_root
+                    )
+                except (OSError, ValueError) as error:
+                    knowledge_error = str(error)
             cards = list_recent_decision_cards(conn)
-            knowledge_source_review_report = list_knowledge_source_review_report(
-                conn
+            knowledge_source_review_report = list_knowledge_source_review_report(conn)
+            knowledge_source_review_report = (
+                attach_latest_knowledge_source_review_notes(
+                    conn, knowledge_source_review_report
+                )
             )
             rule_effect_report = list_rule_effect_report(conn)
             rule_effect_report = attach_latest_rule_review_notes(
@@ -68,10 +82,17 @@ def create_app(
             rule_revision_candidates = attach_latest_rule_candidate_processing(
                 conn, rule_revision_candidates
             )
-            knowledge_counts = list_knowledge_layer_counts(conn)
+            knowledge_counts = (
+                list_knowledge_layer_counts(conn) if knowledge_sync else {}
+            )
         return render_decision_cards_page(
             cards,
             knowledge_counts=knowledge_counts,
+            knowledge_health=_knowledge_health(
+                app.state.knowledge_root,
+                knowledge_sync,
+                knowledge_error,
+            ),
             knowledge_source_review_report=knowledge_source_review_report,
             rule_effect_report=rule_effect_report,
             rule_revision_candidates=rule_revision_candidates,
@@ -82,7 +103,7 @@ def create_app(
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
             if app.state.knowledge_root:
-                sync_local_knowledge(conn, app.state.knowledge_root)
+                _require_knowledge_sync(conn, app.state.knowledge_root)
             results = retrieve_knowledge(conn, query=q, limit=min(max(limit, 1), 20))
         return {
             "query": q,
@@ -100,13 +121,9 @@ def create_app(
                 target_id=_form_value(form, "target_id", "manual"),
                 own_link_id=_form_value(form, "own_link_id", "link"),
                 sample_days=_form_value(form, "sample_days", "3"),
-                impressions_trend=_form_value(
-                    form, "impressions_trend", "unknown"
-                ),
+                impressions_trend=_form_value(form, "impressions_trend", "unknown"),
                 ctr_trend=_form_value(form, "ctr_trend", "unknown"),
-                conversion_trend=_form_value(
-                    form, "conversion_trend", "unknown"
-                ),
+                conversion_trend=_form_value(form, "conversion_trend", "unknown"),
                 orders_trend=_form_value(form, "orders_trend", "unknown"),
                 roi_trend=_form_value(form, "roi_trend", "unknown"),
                 spend_trend=_form_value(form, "spend_trend", "unknown"),
@@ -123,7 +140,7 @@ def create_app(
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
             if app.state.knowledge_root:
-                sync_local_knowledge(conn, app.state.knowledge_root)
+                _require_knowledge_sync(conn, app.state.knowledge_root)
             retrieved_knowledge = retrieve_knowledge(
                 conn, query=compiled.search_text, limit=4
             )
@@ -191,6 +208,24 @@ def create_app(
                 raise HTTPException(status_code=400, detail=str(error)) from error
         return RedirectResponse("/", status_code=303)
 
+    @app.post("/knowledge-sources/{document_id}/review-notes")
+    async def create_knowledge_source_review_note(
+        document_id: str, request: Request
+    ) -> RedirectResponse:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        note_input = KnowledgeSourceReviewNoteInput(
+            document_id=document_id,
+            review_status=_form_value(form, "review_status"),
+            note=_form_value(form, "note"),
+        )
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            try:
+                save_knowledge_source_review_note(conn, note_input)
+            except ValueError as error:
+                raise HTTPException(status_code=400, detail=str(error)) from error
+        return RedirectResponse("/", status_code=303)
+
     @app.post("/rules/{rule_id}/candidate-processing")
     async def create_rule_candidate_processing(
         rule_id: str, request: Request
@@ -210,6 +245,42 @@ def create_app(
         return RedirectResponse("/", status_code=303)
 
     return app
+
+
+def _require_knowledge_sync(
+    conn: sqlite3.Connection, knowledge_root: Path
+) -> LocalKnowledgeSyncResult:
+    try:
+        return sync_local_knowledge(conn, knowledge_root)
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail=f"knowledge sync failed: {error}",
+        ) from error
+
+
+def _knowledge_health(
+    knowledge_root: Path | None,
+    sync_result: LocalKnowledgeSyncResult | None,
+    error: str,
+) -> dict[str, str]:
+    if sync_result is not None:
+        return {
+            "status": (f"本地知识库：已连接 {sync_result.indexed_count} 份文档"),
+            "format": sync_result.source_format,
+            "root": sync_result.source_root,
+        }
+    if error:
+        return {
+            "status": "本地知识库：连接失败",
+            "format": error,
+            "root": str(knowledge_root or ""),
+        }
+    return {
+        "status": "本地知识库：未连接",
+        "format": "",
+        "root": "",
+    }
 
 
 def list_recent_decision_cards(
@@ -273,6 +344,39 @@ def attach_latest_rule_review_notes(
     return view_rows
 
 
+def attach_latest_knowledge_source_review_notes(
+    conn: sqlite3.Connection, rows: list[Any]
+) -> list[dict[str, Any]]:
+    latest_notes = list_latest_knowledge_source_review_notes(
+        conn, [str(row.document_id) for row in rows]
+    )
+    view_rows = []
+    for row in rows:
+        latest_note = latest_notes.get(str(row.document_id))
+        view_row = {
+            "document_id": row.document_id,
+            "title": row.title,
+            "layer": row.layer,
+            "source_path": row.source_path,
+            "total_reviews": row.total_reviews,
+            "improved_count": row.improved_count,
+            "unchanged_count": row.unchanged_count,
+            "worse_count": row.worse_count,
+            "inconclusive_count": row.inconclusive_count,
+            "latest_reviewed_at": row.latest_reviewed_at,
+            "sample_status": row.sample_status,
+            "latest_note": None,
+        }
+        if latest_note is not None:
+            view_row["latest_note"] = {
+                "review_status": latest_note.review_status,
+                "note": latest_note.note,
+                "created_at": latest_note.created_at,
+            }
+        view_rows.append(view_row)
+    return view_rows
+
+
 def attach_latest_rule_candidate_processing(
     conn: sqlite3.Connection, rows: list[Any]
 ) -> list[dict[str, Any]]:
@@ -308,11 +412,13 @@ def render_decision_cards_page(
     cards: list[dict[str, Any]],
     *,
     knowledge_counts: dict[str, int] | None = None,
+    knowledge_health: dict[str, str] | None = None,
     knowledge_source_review_report: list[Any] | None = None,
     rule_effect_report: list[Any] | None = None,
     rule_revision_candidates: list[Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
+    knowledge_health = knowledge_health or {}
     knowledge_source_review_report = knowledge_source_review_report or []
     rule_effect_report = rule_effect_report or []
     rule_revision_candidates = rule_revision_candidates or []
@@ -323,10 +429,19 @@ def render_decision_cards_page(
     knowledge_layers = " · ".join(
         f"{escape(layer)} {count}" for layer, count in knowledge_counts.items()
     )
-    knowledge_status = (
+    knowledge_status = knowledge_health.get("status") or (
         f"本地知识库：已连接 {knowledge_total} 份文档"
         if knowledge_total
         else "本地知识库：未连接"
+    )
+    knowledge_detail = " · ".join(
+        detail
+        for detail in (
+            knowledge_layers,
+            knowledge_health.get("format", ""),
+            knowledge_health.get("root", ""),
+        )
+        if detail
     )
 
     return f"""<!doctype html>
@@ -396,6 +511,11 @@ def render_decision_cards_page(
     .knowledge-status strong {{
       color: var(--text);
       font-weight: 500;
+    }}
+    .knowledge-status strong,
+    .knowledge-status span {{
+      min-width: 0;
+      overflow-wrap: anywhere;
     }}
     .intake {{
       display: grid;
@@ -797,8 +917,8 @@ def render_decision_cards_page(
       <div class="count">decision_cards: {len(cards)}</div>
     </header>
     <section class="knowledge-status">
-      <strong>{knowledge_status}</strong>
-      <span>{knowledge_layers}</span>
+      <strong>{escape(knowledge_status)}</strong>
+      <span>{escape(knowledge_detail)}</span>
     </section>
     {_render_intake_form()}
     {_render_rule_revision_candidates(rule_revision_candidates)}
@@ -960,6 +1080,8 @@ def _render_knowledge_source_review_report(rows: list[Any]) -> str:
   <td>{_row_value(row, "inconclusive_count")}</td>
   <td>{escape(str(_row_value(row, "sample_status")))}</td>
   <td>{escape(str(_row_value(row, "latest_reviewed_at")))}</td>
+  <td>{_render_latest_knowledge_source_note(_row_value(row, "latest_note"))}</td>
+  <td>{_render_knowledge_source_note_form(str(_row_value(row, "document_id")))}</td>
 </tr>"""
             for row in rows
         )
@@ -974,6 +1096,8 @@ def _render_knowledge_source_review_report(rows: list[Any]) -> str:
       <th>无法判断</th>
       <th>状态</th>
       <th>最近回看</th>
+      <th>人工复盘</th>
+      <th>记录</th>
     </tr>
   </thead>
   <tbody>{body}</tbody>
@@ -998,6 +1122,44 @@ def _render_knowledge_source_identity(row: Any) -> str:
   <span class="rule-note-text">{escape(layer)}</span>
   <span class="rule-note-text">{escape(source_path)}</span>
 </div>"""
+
+
+def _render_latest_knowledge_source_note(latest_note: object) -> str:
+    if not isinstance(latest_note, dict):
+        return '<div class="rule-note"><span class="rule-note-text">暂无人工复盘</span></div>'
+    status = _knowledge_source_note_status_label(
+        str(latest_note.get("review_status", ""))
+    )
+    note = escape(str(latest_note.get("note", "")))
+    note_line = f'<span class="rule-note-text">备注：{note}</span>' if note else ""
+    return f"""<div class="rule-note">
+  <span class="rule-note-status">人工复盘：{escape(status)}</span>
+  {note_line}
+</div>"""
+
+
+def _render_knowledge_source_note_form(document_id: str) -> str:
+    escaped_document_id = escape(document_id)
+    return f"""<form class="rule-note-form" method="post" action="/knowledge-sources/{escaped_document_id}/review-notes">
+  <select name="review_status" aria-label="知识来源人工复盘状态">
+    <option value="continue_using">继续使用</option>
+    <option value="needs_more_samples">需要补样本</option>
+    <option value="possibly_outdated">疑似过时</option>
+    <option value="revision_candidate">候选修订</option>
+  </select>
+  <input name="note" placeholder="人工备注">
+  <button type="submit">记录备注</button>
+</form>"""
+
+
+def _knowledge_source_note_status_label(status: str) -> str:
+    labels = {
+        "continue_using": "继续使用",
+        "needs_more_samples": "需要补样本",
+        "possibly_outdated": "疑似过时",
+        "revision_candidate": "候选修订",
+    }
+    return labels.get(status, "继续使用")
 
 
 def _row_value(row: Any, key: str) -> Any:
@@ -1039,9 +1201,7 @@ def _render_latest_candidate_processing(latest_processing: object) -> str:
         str(latest_processing.get("processing_status", ""))
     )
     note = escape(str(latest_processing.get("note", "")))
-    note_line = (
-        f'<span class="rule-note-text">处理记录：{note}</span>' if note else ""
-    )
+    note_line = f'<span class="rule-note-text">处理记录：{note}</span>' if note else ""
     return f"""<div class="rule-note">
   <span class="rule-note-status">处理状态：{escape(status)}</span>
   {note_line}
@@ -1100,9 +1260,7 @@ def _trend_control(label: str, name: str) -> str:
     )
 
 
-def _form_value(
-    form: dict[str, list[str]], key: str, default: str = ""
-) -> str:
+def _form_value(form: dict[str, list[str]], key: str, default: str = "") -> str:
     values = form.get(key)
     if not values:
         return default
@@ -1152,7 +1310,9 @@ def _render_section(
 def _items(items: object, key: str) -> str:
     if not isinstance(items, list) or not items:
         return ""
-    values = [escape(str(item.get(key, ""))) for item in items if isinstance(item, dict)]
+    values = [
+        escape(str(item.get(key, ""))) for item in items if isinstance(item, dict)
+    ]
     return _list(values)
 
 
@@ -1194,7 +1354,7 @@ def _basis_items(card: dict[str, Any]) -> str:
             )
         source_ledger = (
             '<div class="context-block"><span class="context-label">来源底账</span>'
-            f'{_list(values, class_name="basis-list")}</div>'
+            f"{_list(values, class_name='basis-list')}</div>"
         )
 
     context = _render_judgment_context(card.get("judgment_context"))
@@ -1238,9 +1398,7 @@ def _render_judgment_context(context: object) -> str:
     warnings = context.get("temporal_warnings")
     if isinstance(warnings, list) and warnings:
         sections.append(
-            _context_block(
-                "时效风险", _list([escape(str(item)) for item in warnings])
-            )
+            _context_block("时效风险", _list([escape(str(item)) for item in warnings]))
         )
     if not sections:
         return ""
@@ -1294,9 +1452,7 @@ def _render_latest_review(latest_review: object) -> str:
         "worse": "恶化",
         "inconclusive": "无法判断",
     }
-    outcome = outcome_labels.get(
-        str(latest_review.get("outcome", "")), "无法判断"
-    )
+    outcome = outcome_labels.get(str(latest_review.get("outcome", "")), "无法判断")
     action = "已执行" if latest_review.get("action_executed") else "未执行"
     metrics = escape(str(latest_review.get("observed_metrics", "")))
     notes = escape(str(latest_review.get("notes", "")))
@@ -1324,4 +1480,6 @@ def _list(values: list[str], *, class_name: str = "") -> str:
     if not values:
         return ""
     class_attr = f' class="{escape(class_name)}"' if class_name else ""
-    return f"<ul{class_attr}>" + "".join(f"<li>{value}</li>" for value in values) + "</ul>"
+    return (
+        f"<ul{class_attr}>" + "".join(f"<li>{value}</li>" for value in values) + "</ul>"
+    )

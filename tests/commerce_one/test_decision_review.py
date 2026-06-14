@@ -3,14 +3,17 @@ import pytest
 from commerce_one.core.db import connect, initialize_schema
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    KnowledgeSourceReviewNoteInput,
     RuleCandidateProcessingInput,
     RuleReviewNoteInput,
     list_latest_decision_reviews,
+    list_latest_knowledge_source_review_notes,
     list_latest_rule_candidate_processing,
     list_latest_rule_review_notes,
     list_knowledge_source_review_report,
     list_rule_effect_report,
     list_rule_revision_candidates,
+    save_knowledge_source_review_note,
     save_rule_candidate_processing,
     save_rule_review_note,
     save_decision_review,
@@ -51,6 +54,7 @@ def test_initialize_schema_creates_decision_reviews_table(tmp_path):
         ).fetchall()
 
     assert "decision_reviews" in {row["name"] for row in rows}
+    assert "knowledge_source_review_notes" in {row["name"] for row in rows}
     assert "rule_review_notes" in {row["name"] for row in rows}
     assert "rule_candidate_processing" in {row["name"] for row in rows}
 
@@ -267,6 +271,78 @@ def test_knowledge_source_review_report_ignores_cards_without_source_refs(tmp_pa
     assert report == []
 
 
+def test_knowledge_source_review_notes_are_append_only_and_latest_is_selected(
+    tmp_path,
+):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        first_id = save_knowledge_source_review_note(
+            conn,
+            KnowledgeSourceReviewNoteInput(
+                document_id="source-04",
+                review_status="needs_more_samples",
+                note="先补更多真实回看",
+            ),
+        )
+        second_id = save_knowledge_source_review_note(
+            conn,
+            KnowledgeSourceReviewNoteInput(
+                document_id="source-04",
+                review_status="possibly_outdated",
+                note="平台规则可能已经变化",
+            ),
+        )
+        rows = conn.execute(
+            """
+            select id
+            from knowledge_source_review_notes
+            where document_id = ?
+            order by created_at, rowid
+            """,
+            ("source-04",),
+        ).fetchall()
+        latest = list_latest_knowledge_source_review_notes(conn, ["source-04"])
+
+    assert first_id.startswith("ksrn_")
+    assert second_id.startswith("ksrn_")
+    assert first_id != second_id
+    assert len(rows) == 2
+    assert latest["source-04"].review_status == "possibly_outdated"
+    assert latest["source-04"].note == "平台规则可能已经变化"
+
+
+def test_save_knowledge_source_review_note_rejects_invalid_status(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+
+        with pytest.raises(
+            ValueError, match="unsupported knowledge source review status"
+        ):
+            save_knowledge_source_review_note(
+                conn,
+                KnowledgeSourceReviewNoteInput(
+                    document_id="source-04",
+                    review_status="auto_reweight",
+                    note="不要自动改变检索权重",
+                ),
+            )
+
+
+def test_save_knowledge_source_review_note_rejects_empty_document_id(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+
+        with pytest.raises(ValueError, match="document id is required"):
+            save_knowledge_source_review_note(
+                conn,
+                KnowledgeSourceReviewNoteInput(
+                    document_id=" ",
+                    review_status="continue_using",
+                    note="继续使用",
+                ),
+            )
+
+
 def test_rule_review_notes_are_append_only_and_latest_note_is_selected(tmp_path):
     with connect(tmp_path / "commerce-one.sqlite3") as conn:
         initialize_schema(conn)
@@ -380,7 +456,9 @@ def test_rule_revision_candidates_include_latest_revision_candidate(tmp_path):
     assert candidates[0].sample_status == "样本不足"
 
 
-def test_rule_revision_candidates_exclude_rules_when_latest_note_changes_status(tmp_path):
+def test_rule_revision_candidates_exclude_rules_when_latest_note_changes_status(
+    tmp_path,
+):
     with connect(tmp_path / "commerce-one.sqlite3") as conn:
         initialize_schema(conn)
         save_rule_review_note(

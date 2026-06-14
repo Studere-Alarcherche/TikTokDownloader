@@ -6,7 +6,15 @@ from pathlib import Path
 from commerce_one.knowledge.retrieval import RetrievedKnowledge
 
 
-PRINCIPLE_LAYERS = {"sop", "skill", "stable_logic", "methodology"}
+PRINCIPLE_LAYERS = {
+    "sop",
+    "skill",
+    "concept",
+    "rule",
+    "pack",
+    "stable_logic",
+    "methodology",
+}
 
 
 @dataclass(frozen=True)

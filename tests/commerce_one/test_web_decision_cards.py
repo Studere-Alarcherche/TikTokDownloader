@@ -10,8 +10,10 @@ from commerce_one.judgment.decision_card import (
 )
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    KnowledgeSourceReviewNoteInput,
     RuleCandidateProcessingInput,
     RuleReviewNoteInput,
+    save_knowledge_source_review_note,
     save_rule_candidate_processing,
     save_rule_review_note,
     save_decision_review,
@@ -256,6 +258,144 @@ def test_home_page_renders_knowledge_source_review_report(tmp_path):
     assert "样本不足" in response.text
 
 
+def test_home_page_renders_knowledge_source_review_note_and_form(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前先补证据。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            retrieved_knowledge=[
+                RetrievedKnowledge(
+                    document_id="source-04",
+                    layer="stable",
+                    title="数据诊断",
+                    topic="数据诊断",
+                    status="稳定逻辑",
+                    snippet="不能只看单项指标。",
+                    source_path="/knowledge/SK-04.md",
+                    matched_terms=["转化率"],
+                    score=8,
+                    is_temporal=False,
+                )
+            ],
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=card.id,
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+        save_knowledge_source_review_note(
+            conn,
+            KnowledgeSourceReviewNoteInput(
+                document_id="source-04",
+                review_status="possibly_outdated",
+                note="平台规则需要重新核对",
+            ),
+        )
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "人工复盘：疑似过时" in response.text
+    assert "平台规则需要重新核对" in response.text
+    assert 'action="/knowledge-sources/source-04/review-notes"' in response.text
+
+
+def test_post_knowledge_source_review_note_appends_and_renders_latest(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前先补证据。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            retrieved_knowledge=[
+                RetrievedKnowledge(
+                    document_id="source-04",
+                    layer="stable",
+                    title="数据诊断",
+                    topic="数据诊断",
+                    status="稳定逻辑",
+                    snippet="不能只看单项指标。",
+                    source_path="/knowledge/SK-04.md",
+                    matched_terms=["转化率"],
+                    score=8,
+                    is_temporal=False,
+                )
+            ],
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=card.id,
+                outcome="improved",
+                action_executed=True,
+            ),
+        )
+
+    client = TestClient(create_app(db_path))
+    response = client.post(
+        "/knowledge-sources/source-04/review-notes",
+        data={
+            "review_status": "revision_candidate",
+            "note": "候选修订知识文稿",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    home = client.get("/")
+    assert "人工复盘：候选修订" in home.text
+    assert "候选修订知识文稿" in home.text
+
+
+def test_post_knowledge_source_review_note_rejects_invalid_input(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).post(
+        "/knowledge-sources/source-04/review-notes",
+        data={"review_status": "auto_reweight"},
+    )
+
+    assert response.status_code == 400
+
+
 def test_home_page_renders_rule_revision_candidates(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     card = build_decision_card(
@@ -464,6 +604,70 @@ status: "可复用SOP"
     assert response.status_code == 200
     assert "本地知识库：已连接 1 份文档" in response.text
     assert "sop 1" in response.text
+    assert "legacy_markdown_v1" in response.text
+    assert str(knowledge_root) in response.text
+
+
+def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    knowledge_root = tmp_path / "AI经营判断核心"
+    core_dir = knowledge_root / "00_core"
+    router_dir = knowledge_root / "01_router"
+    core_dir.mkdir(parents=True)
+    router_dir.mkdir(parents=True)
+    (core_dir / "database-core.yaml").write_text(
+        """---
+database_core:
+  id: pdd-ai-first-judgement-core
+  name: 拼多多经营判断数据库核心
+""",
+        encoding="utf-8",
+    )
+    (router_dir / "router-index.yaml").write_text(
+        """---
+routers:
+- id: traffic_drop
+  query_triggers:
+  - 掉量
+  - 曝光下降
+""",
+        encoding="utf-8",
+    )
+
+    response = TestClient(create_app(db_path, knowledge_root=knowledge_root)).get("/")
+
+    assert response.status_code == 200
+    assert "本地知识库：已连接 2 份文档" in response.text
+    assert "ai_judgment_yaml_v1" in response.text
+    assert str(knowledge_root) in response.text
+
+
+def test_home_page_reports_invalid_knowledge_connection_without_stale_count(
+    tmp_path,
+):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    missing_root = tmp_path / "missing"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id, layer, title, body, source_path, content_sha256,
+              source_modified_at
+            ) values (
+              'stale', 'skill', '旧知识', '旧内容',
+              '/missing/旧知识.md', 'old', 0
+            )
+            """
+        )
+        conn.commit()
+
+    response = TestClient(create_app(db_path, knowledge_root=missing_root)).get("/")
+
+    assert response.status_code == 200
+    assert "本地知识库：连接失败" in response.text
+    assert "已连接 1 份文档" not in response.text
+    assert str(missing_root) in response.text
 
 
 def test_knowledge_search_endpoint_returns_routed_documents(tmp_path):

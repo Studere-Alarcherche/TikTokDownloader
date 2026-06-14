@@ -152,6 +152,21 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           created_at text not null default current_timestamp
         );
 
+        create table if not exists knowledge_source_review_notes (
+          id text primary key,
+          document_id text not null,
+          review_status text not null check (
+            review_status in (
+              'continue_using',
+              'needs_more_samples',
+              'possibly_outdated',
+              'revision_candidate'
+            )
+          ),
+          note text not null default '',
+          created_at text not null default current_timestamp
+        );
+
         create table if not exists rule_candidate_processing (
           id text primary key,
           rule_id text not null,
@@ -169,11 +184,71 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           topic text not null default '',
           status text not null default '',
           body text not null,
-          source_path text not null unique,
+          source_path text not null,
+          source_fragment text not null default '',
           content_sha256 text not null,
           source_modified_at real not null,
           indexed_at text not null default current_timestamp
         );
         """
     )
+    _migrate_knowledge_documents(conn)
     conn.commit()
+
+
+def _migrate_knowledge_documents(conn: sqlite3.Connection) -> None:
+    columns = {
+        row["name"] for row in conn.execute("pragma table_info(knowledge_documents)")
+    }
+    unique_source_path = False
+    for row in conn.execute("pragma index_list(knowledge_documents)"):
+        if not row["unique"] or row["origin"] == "pk":
+            continue
+        indexed_columns = [
+            info["name"] for info in conn.execute(f"pragma index_info('{row['name']}')")
+        ]
+        if indexed_columns == ["source_path"]:
+            unique_source_path = True
+            break
+    if "source_fragment" in columns and not unique_source_path:
+        return
+
+    conn.executescript(
+        """
+        alter table knowledge_documents rename to knowledge_documents_legacy;
+
+        create table knowledge_documents (
+          id text primary key,
+          layer text not null,
+          title text not null,
+          topic text not null default '',
+          status text not null default '',
+          body text not null,
+          source_path text not null,
+          source_fragment text not null default '',
+          content_sha256 text not null,
+          source_modified_at real not null,
+          indexed_at text not null default current_timestamp
+        );
+        """
+    )
+    legacy_columns = {
+        row["name"]
+        for row in conn.execute("pragma table_info(knowledge_documents_legacy)")
+    }
+    fragment_expression = (
+        "source_fragment" if "source_fragment" in legacy_columns else "''"
+    )
+    conn.execute(
+        f"""
+        insert into knowledge_documents (
+          id, layer, title, topic, status, body, source_path, source_fragment,
+          content_sha256, source_modified_at, indexed_at
+        )
+        select
+          id, layer, title, topic, status, body, source_path,
+          {fragment_expression}, content_sha256, source_modified_at, indexed_at
+        from knowledge_documents_legacy
+        """
+    )
+    conn.execute("drop table knowledge_documents_legacy")

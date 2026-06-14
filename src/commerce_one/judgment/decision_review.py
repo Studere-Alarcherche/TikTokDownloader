@@ -17,6 +17,12 @@ RULE_CANDIDATE_PROCESSING_STATUSES = {
     "reviewed",
     "draft_created",
 }
+KNOWLEDGE_SOURCE_REVIEW_STATUSES = {
+    "continue_using",
+    "needs_more_samples",
+    "possibly_outdated",
+    "revision_candidate",
+}
 
 
 @dataclass(frozen=True)
@@ -64,6 +70,22 @@ class KnowledgeSourceReviewReportRow:
     inconclusive_count: int
     latest_reviewed_at: str
     sample_status: str
+
+
+@dataclass(frozen=True)
+class KnowledgeSourceReviewNoteInput:
+    document_id: str
+    review_status: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class KnowledgeSourceReviewNote:
+    id: str
+    document_id: str
+    review_status: str
+    note: str
+    created_at: str
 
 
 @dataclass(frozen=True)
@@ -121,9 +143,7 @@ def save_decision_review(
         (review_input.decision_card_id,),
     ).fetchone()
     if card_exists is None:
-        raise ValueError(
-            f"decision card not found: {review_input.decision_card_id}"
-        )
+        raise ValueError(f"decision card not found: {review_input.decision_card_id}")
 
     review_id = f"dr_{uuid4().hex}"
     conn.execute(
@@ -227,9 +247,7 @@ def list_rule_effect_report(
             worse_count=row["worse_count"],
             inconclusive_count=row["inconclusive_count"],
             latest_reviewed_at=row["latest_reviewed_at"],
-            sample_status="样本不足"
-            if row["total_reviews"] < 5
-            else "可观察",
+            sample_status="样本不足" if row["total_reviews"] < 5 else "可观察",
         )
         for row in rows
     ]
@@ -283,12 +301,81 @@ def list_knowledge_source_review_report(
             worse_count=row["worse_count"],
             inconclusive_count=row["inconclusive_count"],
             latest_reviewed_at=row["latest_reviewed_at"],
-            sample_status="样本不足"
-            if row["total_reviews"] < 5
-            else "可观察",
+            sample_status="样本不足" if row["total_reviews"] < 5 else "可观察",
         )
         for row in rows
     ]
+
+
+def save_knowledge_source_review_note(
+    conn: sqlite3.Connection, note_input: KnowledgeSourceReviewNoteInput
+) -> str:
+    document_id = note_input.document_id.strip()
+    if not document_id:
+        raise ValueError("document id is required")
+    if note_input.review_status not in KNOWLEDGE_SOURCE_REVIEW_STATUSES:
+        raise ValueError(
+            f"unsupported knowledge source review status: {note_input.review_status}"
+        )
+
+    note_id = f"ksrn_{uuid4().hex}"
+    conn.execute(
+        """
+        insert into knowledge_source_review_notes (
+          id,
+          document_id,
+          review_status,
+          note
+        ) values (?, ?, ?, ?)
+        """,
+        (
+            note_id,
+            document_id,
+            note_input.review_status,
+            note_input.note.strip(),
+        ),
+    )
+    conn.commit()
+    return note_id
+
+
+def list_latest_knowledge_source_review_notes(
+    conn: sqlite3.Connection, document_ids: list[str]
+) -> dict[str, KnowledgeSourceReviewNote]:
+    clean_ids = [
+        document_id.strip() for document_id in document_ids if document_id.strip()
+    ]
+    if not clean_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in clean_ids)
+    rows = conn.execute(
+        f"""
+        select
+          id,
+          document_id,
+          review_status,
+          note,
+          created_at
+        from knowledge_source_review_notes
+        where document_id in ({placeholders})
+        order by created_at desc, rowid desc
+        """,
+        clean_ids,
+    ).fetchall()
+
+    latest = {}
+    for row in rows:
+        document_id = row["document_id"]
+        if document_id in latest:
+            continue
+        latest[document_id] = KnowledgeSourceReviewNote(
+            id=row["id"],
+            document_id=document_id,
+            review_status=row["review_status"],
+            note=row["note"],
+            created_at=row["created_at"],
+        )
+    return latest
 
 
 def save_rule_review_note(
@@ -298,9 +385,7 @@ def save_rule_review_note(
     if not rule_id:
         raise ValueError("rule id is required")
     if note_input.review_status not in RULE_REVIEW_STATUSES:
-        raise ValueError(
-            f"unsupported rule review status: {note_input.review_status}"
-        )
+        raise ValueError(f"unsupported rule review status: {note_input.review_status}")
 
     note_id = f"rrn_{uuid4().hex}"
     conn.execute(
@@ -494,9 +579,7 @@ def list_rule_revision_candidates(
             unchanged_count=row["unchanged_count"],
             worse_count=row["worse_count"],
             inconclusive_count=row["inconclusive_count"],
-            sample_status="样本不足"
-            if row["total_reviews"] < 5
-            else "可观察",
+            sample_status="样本不足" if row["total_reviews"] < 5 else "可观察",
             note=row["note"],
             note_created_at=row["note_created_at"],
         )

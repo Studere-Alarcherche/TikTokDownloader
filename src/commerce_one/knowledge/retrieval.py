@@ -41,11 +41,30 @@ DOMAIN_TERMS = tuple(
 )
 
 LAYER_WEIGHTS = {
+    "router": 55,
+    "pack": 50,
+    "guard": 45,
     "sop": 40,
     "skill": 35,
+    "concept": 30,
+    "metric": 28,
+    "rule": 25,
     "stable_logic": 20,
     "methodology": 15,
+    "core": 10,
+    "output": 5,
     "temporal_rule": -50,
+}
+
+STRUCTURED_LAYERS = {
+    "router",
+    "pack",
+    "guard",
+    "concept",
+    "metric",
+    "rule",
+    "core",
+    "output",
 }
 
 
@@ -116,8 +135,15 @@ def retrieve_knowledge(
             for term in route.terms
             if term in row["title"] or term in row["topic"] or term in row["body"]
         ]
+        topic_matched = row["topic"] in route.topics
+        if (
+            row["layer"] in STRUCTURED_LAYERS
+            and not matched_terms
+            and not topic_matched
+        ):
+            continue
         score = LAYER_WEIGHTS.get(row["layer"], 0)
-        if row["topic"] in route.topics:
+        if topic_matched:
             score += 30
         for term in matched_terms:
             if term in row["title"]:
@@ -145,7 +171,41 @@ def retrieve_knowledge(
         )
 
     results.sort(key=lambda item: (-item.score, item.layer, item.title))
-    return results[:limit]
+    return _select_layer_diverse_results(results, limit)
+
+
+def _select_layer_diverse_results(
+    results: list[RetrievedKnowledge], limit: int
+) -> list[RetrievedKnowledge]:
+    if limit <= 0:
+        return []
+    preferred_layers = (
+        "router",
+        "pack",
+        "guard",
+        "skill",
+        "concept",
+        "metric",
+        "rule",
+        "output",
+    )
+    selected = []
+    selected_ids = set()
+    for layer in preferred_layers:
+        candidate = next((item for item in results if item.layer == layer), None)
+        if candidate is None:
+            continue
+        selected.append(candidate)
+        selected_ids.add(candidate.document_id)
+        if len(selected) == limit:
+            return selected
+    for item in results:
+        if item.document_id in selected_ids:
+            continue
+        selected.append(item)
+        if len(selected) == limit:
+            break
+    return selected
 
 
 def _snippet(body: str, limit: int = 220) -> str:

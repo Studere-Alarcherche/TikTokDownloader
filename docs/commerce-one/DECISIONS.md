@@ -53,7 +53,7 @@
 
 日期：2026-06-13
 
-决策：以 `/Users/apple/Documents/Proustian/content/Operations/拼多多运营/知识库` 作为 Judgment Layer 的主知识源。
+决策：以 `/Users/apple/Documents/Proustian/content/Operations/拼多多运营/AI经营判断核心` 作为 Judgment Layer 的主知识源。
 
 原因：
 

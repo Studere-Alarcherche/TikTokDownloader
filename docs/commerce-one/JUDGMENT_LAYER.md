@@ -49,7 +49,7 @@ Evidence Layer
 当前真实主知识源：
 
 ```text
-/Users/apple/Documents/Proustian/content/Operations/拼多多运营/知识库
+/Users/apple/Documents/Proustian/content/Operations/拼多多运营/AI经营判断核心
 ```
 
 知识层级：
