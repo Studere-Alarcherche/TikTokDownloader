@@ -485,66 +485,91 @@ def render_decision_cards_page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>commerce-one 行动卡</title>
+  <title>commerce-one 经营判断工作台</title>
   <style>
     :root {{
-      color-scheme: dark;
-      --surface: #0B0C0A;
-      --panel: #000000;
-      --line: #2B2F2A;
-      --text: #E7F1E8;
-      --muted: #8E9A90;
-      --signal: #00E676;
-      --risk: #FF3B30;
+      color-scheme: light;
+      --surface: #f4f6f8;
+      --panel: #ffffff;
+      --panel-subtle: #f8fafb;
+      --line: #dfe3e8;
+      --line-strong: #c7cdd4;
+      --text: #17202a;
+      --muted: #66717f;
+      --signal: #14804a;
+      --signal-bg: #e7f6ed;
+      --risk: #c5352b;
+      --risk-bg: #fff0ee;
+      --focus: #246bfd;
     }}
     * {{
       box-sizing: border-box;
+    }}
+    html {{
+      background: var(--surface);
     }}
     body {{
       margin: 0;
       background: var(--surface);
       color: var(--text);
-      font-family: "IBM Plex Mono", "JetBrains Mono", monospace;
-      font-variant-numeric: tabular-nums;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      font-size: 14px;
+      line-height: 22px;
+      text-rendering: optimizeLegibility;
     }}
     main {{
-      max-width: 1180px;
+      max-width: 1280px;
       margin: 0 auto;
-      padding: 32px 20px 56px;
+      padding: 28px 24px 64px;
+    }}
+    .mono {{
+      font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
     }}
     header {{
       display: grid;
       grid-template-columns: 1fr auto;
-      gap: 16px;
-      align-items: end;
-      border-bottom: 1px solid var(--line);
-      padding-bottom: 18px;
-      margin-bottom: 22px;
+      gap: 24px;
+      align-items: center;
+      margin-bottom: 24px;
+    }}
+    .brand {{
+      display: flex;
+      gap: 12px;
+      align-items: baseline;
+      min-width: 0;
+    }}
+    .product-name {{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
     }}
     h1 {{
       margin: 0;
-      font-size: 28px;
-      line-height: 1.1;
-      font-weight: 700;
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 600;
       letter-spacing: 0;
     }}
     .count {{
-      color: var(--signal);
-      border: 1px solid var(--signal);
-      padding: 8px 10px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
       white-space: nowrap;
     }}
     .knowledge-health {{
       display: grid;
-      grid-template-columns: minmax(220px, 1.4fr) repeat(5, minmax(92px, .7fr));
-      margin-bottom: 22px;
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
+      grid-template-columns: minmax(260px, 1.7fr) repeat(5, minmax(100px, .7fr));
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
       background: var(--panel);
+      overflow: hidden;
     }}
     .health-cell {{
       min-width: 0;
-      padding: 11px 12px;
+      padding: 12px 16px;
       border-right: 1px solid var(--line);
     }}
     .health-cell:last-child {{
@@ -552,17 +577,17 @@ def render_decision_cards_page(
     }}
     .health-label {{
       display: block;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       color: var(--muted);
-      font-size: 10px;
-      line-height: 1.2;
+      font-size: 12px;
+      line-height: 18px;
     }}
     .health-value {{
       display: block;
       color: var(--text);
-      font-size: 13px;
-      font-weight: 500;
-      line-height: 1.35;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 22px;
       overflow-wrap: anywhere;
     }}
     .health-value.ok {{
@@ -573,77 +598,95 @@ def render_decision_cards_page(
     }}
     .health-detail {{
       display: block;
-      margin-top: 5px;
+      margin-top: 4px;
       color: var(--muted);
-      font-size: 10px;
-      line-height: 1.35;
+      font-size: 12px;
+      line-height: 18px;
       overflow-wrap: anywhere;
     }}
     .intake {{
       display: grid;
-      gap: 12px;
+      gap: 16px;
       border: 1px solid var(--line);
+      border-radius: 4px;
       background: var(--panel);
-      padding: 14px;
-      margin-bottom: 14px;
+      padding: 20px;
+      margin-bottom: 32px;
+    }}
+    .section-heading {{
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: baseline;
+      margin-bottom: 16px;
+    }}
+    .section-heading h2 {{
+      margin: 0;
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 600;
+    }}
+    .section-note {{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
     }}
     .rule-report {{
-      border: 1px solid var(--line);
-      background: var(--panel);
-      margin-bottom: 14px;
+      min-width: 0;
     }}
     .revision-candidates {{
-      border: 1px solid var(--line);
-      background: var(--panel);
-      margin-bottom: 14px;
+      min-width: 0;
     }}
     .revision-candidates-head {{
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 12px;
-      padding: 12px 14px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--line);
     }}
     .revision-candidates-title {{
-      color: var(--signal);
-      font-size: 13px;
+      font-size: 14px;
+      font-weight: 600;
     }}
     .revision-candidates-note {{
       color: var(--muted);
       font-size: 12px;
+      line-height: 18px;
       text-align: right;
     }}
     .revision-candidates-empty {{
-      padding: 12px 14px;
+      padding: 12px 16px;
       color: var(--muted);
-      font-size: 13px;
+      font-size: 14px;
     }}
     .rule-report-head {{
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 12px;
-      padding: 12px 14px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--line);
     }}
     .rule-report-title {{
-      color: var(--signal);
-      font-size: 13px;
+      font-size: 14px;
+      font-weight: 600;
     }}
     .rule-report-note {{
       color: var(--muted);
       font-size: 12px;
+      line-height: 18px;
       text-align: right;
     }}
     .rule-report-table {{
       width: 100%;
       border-collapse: collapse;
       font-size: 12px;
+      line-height: 18px;
     }}
     .rule-report-table th,
     .rule-report-table td {{
       border-right: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
-      padding: 9px 10px;
+      padding: 10px 12px;
       text-align: left;
       white-space: nowrap;
     }}
@@ -658,7 +701,7 @@ def render_decision_cards_page(
     }}
     .rule-note-text {{
       color: var(--muted);
-      line-height: 1.45;
+      line-height: 18px;
       overflow-wrap: anywhere;
     }}
     .rule-note-form {{
@@ -670,10 +713,11 @@ def render_decision_cards_page(
       width: 100%;
       border: 1px solid var(--line);
       border-radius: 0;
-      background: #050604;
+      background: var(--panel);
       color: var(--text);
       font: inherit;
-      padding: 8px;
+      min-height: 36px;
+      padding: 7px 10px;
     }}
     .rule-note-form input {{
       padding: 8px;
@@ -689,9 +733,9 @@ def render_decision_cards_page(
       border-bottom: 0;
     }}
     .rule-report-empty {{
-      padding: 12px 14px;
+      padding: 12px 16px;
       color: var(--muted);
-      font-size: 13px;
+      font-size: 14px;
     }}
     .identity-grid,
     .context-grid {{
@@ -714,21 +758,43 @@ def render_decision_cards_page(
       gap: 6px;
       color: var(--muted);
       font-size: 12px;
+      line-height: 18px;
     }}
     input,
     textarea,
     button {{
       width: 100%;
       border: 1px solid var(--line);
-      border-radius: 0;
-      background: #050604;
+      border-radius: 4px;
+      background: var(--panel);
       color: var(--text);
       font: inherit;
-      padding: 9px 10px;
+      min-height: 36px;
+      padding: 7px 10px;
     }}
     textarea {{
       min-height: 82px;
       resize: vertical;
+    }}
+    input:hover,
+    textarea:hover,
+    select:hover {{
+      border-color: var(--line-strong);
+    }}
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible,
+    button:focus-visible,
+    summary:focus-visible {{
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }}
+    input:disabled,
+    textarea:disabled,
+    select:disabled,
+    button:disabled {{
+      cursor: not-allowed;
+      opacity: .55;
     }}
     .check-row {{
       display: flex;
@@ -749,7 +815,8 @@ def render_decision_cards_page(
     .trend-field {{
       min-width: 0;
       border: 1px solid var(--line);
-      padding: 9px;
+      border-radius: 4px;
+      padding: 10px;
     }}
     .segmented {{
       display: grid;
@@ -771,38 +838,60 @@ def render_decision_cards_page(
       place-items: center;
       min-height: 32px;
       border: 1px solid var(--line);
+      border-radius: 3px;
       color: var(--muted);
-      font-size: 11px;
+      font-size: 12px;
+      line-height: 18px;
     }}
     .segmented input:checked + span {{
-      color: var(--panel);
-      background: var(--signal);
+      color: var(--signal);
+      background: var(--signal-bg);
       border-color: var(--signal);
+      font-weight: 600;
     }}
     button {{
       width: auto;
-      color: var(--signal);
+      min-height: 36px;
+      color: #ffffff;
+      background: var(--signal);
       border-color: var(--signal);
+      font-weight: 600;
       cursor: pointer;
+    }}
+    button:hover {{
+      filter: brightness(.94);
+    }}
+    button:active {{
+      transform: translateY(1px);
     }}
     .cards {{
       display: grid;
-      gap: 14px;
+      gap: 20px;
+      margin-bottom: 32px;
     }}
-    article {{
+    .decision-card {{
       border: 1px solid var(--line);
+      border-radius: 4px;
       background: var(--panel);
+      overflow: hidden;
     }}
     .card-head {{
       display: grid;
       grid-template-columns: 1fr auto;
-      gap: 12px;
-      padding: 14px;
+      gap: 16px;
+      padding: 16px 20px;
       border-bottom: 1px solid var(--line);
+    }}
+    .card-kicker {{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+      margin-bottom: 4px;
     }}
     .ids {{
       color: var(--muted);
-      font-size: 13px;
+      font-size: 12px;
+      line-height: 18px;
       overflow-wrap: anywhere;
     }}
     .rule-id {{
@@ -813,37 +902,40 @@ def render_decision_cards_page(
       margin-top: 9px;
       color: var(--muted);
       font-size: 12px;
-      line-height: 1.5;
+      line-height: 18px;
     }}
-    .section-grid {{
+    .action-rail {{
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      border-top: 1px solid var(--line);
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     }}
-    .section {{
-      min-height: 128px;
-      padding: 12px;
+    .decision-primary {{
+      padding: 20px;
       border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
     }}
-    .section:nth-child(6n) {{
+    .decision-primary.action {{
       border-right: 0;
+      background: var(--signal-bg);
     }}
-    .section.basis {{
-      grid-column: 1 / -1;
-      min-height: auto;
-      border-top: 1px solid var(--line);
-      border-right: 0;
-      background: #050604;
+    .decision-secondary {{
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
     }}
     .label {{
-      color: var(--signal);
+      color: var(--muted);
       font-size: 12px;
-      margin-bottom: 10px;
+      line-height: 18px;
+      margin-bottom: 6px;
     }}
     .value {{
-      font-size: 13px;
-      line-height: 1.55;
+      font-size: 14px;
+      line-height: 22px;
       overflow-wrap: anywhere;
+    }}
+    .decision-primary .value {{
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 600;
     }}
     ul {{
       margin: 0;
@@ -862,8 +954,9 @@ def render_decision_cards_page(
     .basis-list li {{
       margin: 0;
       border: 1px solid var(--line);
-      padding: 10px;
-      background: var(--panel);
+      border-radius: 4px;
+      padding: 12px;
+      background: var(--panel-subtle);
     }}
     .judgment-context {{
       display: grid;
@@ -872,8 +965,9 @@ def render_decision_cards_page(
     }}
     .context-block {{
       border: 1px solid var(--line);
-      background: var(--panel);
-      padding: 10px;
+      border-radius: 4px;
+      background: var(--panel-subtle);
+      padding: 12px;
     }}
     .context-label {{
       display: block;
@@ -890,7 +984,7 @@ def render_decision_cards_page(
       display: block;
       color: var(--muted);
       font-size: 12px;
-      line-height: 1.45;
+      line-height: 18px;
     }}
     .basis-path {{
       margin-top: 6px;
@@ -898,6 +992,9 @@ def render_decision_cards_page(
     }}
     .risk {{
       color: var(--risk);
+    }}
+    .risk-surface {{
+      background: var(--risk-bg);
     }}
     .review-panel {{
       display: grid;
@@ -916,11 +1013,12 @@ def render_decision_cards_page(
     .review-form select {{
       width: 100%;
       border: 1px solid var(--line);
-      border-radius: 0;
-      background: #050604;
+      border-radius: 4px;
+      background: var(--panel);
       color: var(--text);
       font: inherit;
-      padding: 8px;
+      min-height: 36px;
+      padding: 7px 10px;
     }}
     .review-form .executed {{
       display: flex;
@@ -933,20 +1031,81 @@ def render_decision_cards_page(
       width: 100%;
     }}
     .empty {{
-      border: 1px solid var(--line);
-      padding: 24px;
+      padding: 20px;
       color: var(--muted);
+      background: var(--panel-subtle);
+      border: 1px dashed var(--line-strong);
+      border-radius: 4px;
+    }}
+    .support-detail,
+    .governance-module {{
+      border-bottom: 1px solid var(--line);
       background: var(--panel);
+    }}
+    .support-detail:last-child,
+    .governance-module:last-child {{
+      border-bottom: 0;
+    }}
+    summary {{
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      padding: 12px 20px;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 22px;
+      font-weight: 500;
+      list-style: none;
+    }}
+    summary::-webkit-details-marker {{
+      display: none;
+    }}
+    summary::after {{
+      content: "展开";
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 400;
+    }}
+    details[open] > summary::after {{
+      content: "收起";
+    }}
+    .support-content {{
+      padding: 0 20px 16px;
+    }}
+    .governance {{
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--panel);
+      overflow: hidden;
+    }}
+    .governance > .section-heading {{
+      margin: 0;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+    }}
+    .governance-module > summary {{
+      padding: 14px 20px;
+    }}
+    .governance-content {{
+      overflow-x: auto;
+      border-top: 1px solid var(--line);
     }}
     @media (max-width: 960px) {{
       header,
       .card-head,
       .rule-report-head,
       .revision-candidates-head,
-      .identity-grid,
-      .context-grid,
-      .metrics-grid {{
+      .context-grid {{
         grid-template-columns: 1fr;
+      }}
+      .metrics-grid {{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }}
+      .brand {{
+        display: block;
       }}
       .knowledge-health {{
         grid-template-columns: 1fr 1fr;
@@ -964,19 +1123,12 @@ def render_decision_cards_page(
         grid-column: 1 / -1;
         border-bottom: 0;
       }}
-      .section-grid {{
+      .action-rail {{
         grid-template-columns: 1fr;
       }}
-      .section {{
+      .decision-primary {{
         border-right: 0;
         border-bottom: 1px solid var(--line);
-        min-height: auto;
-      }}
-      .section:last-child {{
-        border-bottom: 0;
-      }}
-      .section.basis {{
-        border-top: 0;
       }}
       .rule-report {{
         overflow-x: auto;
@@ -985,22 +1137,100 @@ def render_decision_cards_page(
         overflow-x: auto;
       }}
     }}
+    @media (max-width: 768px) {{
+      main {{
+        padding: 20px 16px 48px;
+      }}
+      header {{
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }}
+      .count {{
+        white-space: normal;
+      }}
+      .identity-grid {{
+        grid-template-columns: 1fr 1fr;
+      }}
+      .intake {{
+        padding: 16px;
+      }}
+      .section-heading {{
+        display: block;
+      }}
+      .section-note {{
+        margin-top: 4px;
+      }}
+      .check-row {{
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }}
+      .check-row button {{
+        width: 100%;
+      }}
+      .card-head {{
+        grid-template-columns: 1fr;
+      }}
+    }}
+    @media (max-width: 430px) {{
+      main {{
+        padding-inline: 12px;
+      }}
+      .knowledge-health {{
+        grid-template-columns: 1fr 1fr;
+      }}
+      .identity-grid,
+      .metrics-grid {{
+        grid-template-columns: 1fr;
+      }}
+      .health-cell {{
+        padding: 10px 12px;
+      }}
+      .segmented {{
+        gap: 4px;
+      }}
+      summary {{
+        padding-inline: 16px;
+      }}
+      .decision-primary,
+      .decision-secondary {{
+        padding: 16px;
+      }}
+      .support-content {{
+        padding-inline: 16px;
+      }}
+    }}
+    @media (prefers-reduced-motion: reduce) {{
+      *,
+      *::before,
+      *::after {{
+        scroll-behavior: auto !important;
+        transition: none !important;
+      }}
+    }}
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>commerce-one 行动卡</h1>
-      <div class="count">decision_cards: {len(cards)}</div>
+      <div class="brand">
+        <span class="product-name mono">commerce-one</span>
+        <h1>经营判断工作台</h1>
+      </div>
+      <div class="count mono">行动卡 {len(cards)}</div>
     </header>
     {knowledge_strip}
     {_render_intake_form()}
-    {_render_rule_revision_candidates(rule_revision_candidates)}
-    {_render_knowledge_source_review_report(knowledge_source_review_report)}
-    {_render_rule_effect_report(rule_effect_report)}
-    <div class="cards">
+    <section class="cards" aria-label="经营判断结果">
       {body}
-    </div>
+    </section>
+    {
+        _render_governance_area(
+            rule_revision_candidates,
+            knowledge_source_review_report,
+            rule_effect_report,
+        )
+    }
   </main>
 </body>
 </html>"""
@@ -1069,7 +1299,7 @@ def _render_knowledge_health_strip(
         rendered_cells.append(
             f"""<div class="health-cell">
   <span class="health-label">{escape(label)}</span>
-  <strong class="health-value {value_class}">{escape(value)}</strong>
+  <strong class="health-value {value_class} mono">{escape(value)}</strong>
   {detail_html}
 </div>"""
         )
@@ -1081,7 +1311,11 @@ def _render_knowledge_health_strip(
 
 
 def _render_intake_form() -> str:
-    return f"""<section class="intake">
+    return f"""<section class="intake" aria-labelledby="diagnosis-title">
+<div class="section-heading">
+  <h2 id="diagnosis-title">快速诊断</h2>
+  <span class="section-note">记录当前变化，生成一张可执行判断卡</span>
+</div>
 <form method="post" action="/decision-cards">
   <div class="identity-grid">
     <label>对象
@@ -1124,6 +1358,22 @@ def _render_intake_form() -> str:
 </section>"""
 
 
+def _render_governance_area(
+    revision_candidates: list[Any],
+    knowledge_source_review_report: list[Any],
+    rule_effect_report: list[Any],
+) -> str:
+    return f"""<section class="governance" aria-labelledby="governance-title">
+  <div class="section-heading">
+    <h2 id="governance-title">治理与复盘</h2>
+    <span class="section-note">检查规则与知识来源，不影响当前判断</span>
+  </div>
+  {_render_rule_revision_candidates(revision_candidates)}
+  {_render_knowledge_source_review_report(knowledge_source_review_report)}
+  {_render_rule_effect_report(rule_effect_report)}
+</section>"""
+
+
 def _render_rule_revision_candidates(rows: list[Any]) -> str:
     if not rows:
         table = '<div class="revision-candidates-empty">暂无修订候选。</div>'
@@ -1160,13 +1410,11 @@ def _render_rule_revision_candidates(rows: list[Any]) -> str:
   </thead>
   <tbody>{body}</tbody>
 </table>"""
-    return f"""<section class="revision-candidates">
-  <div class="revision-candidates-head">
-    <div class="revision-candidates-title">修订候选</div>
-    <div class="revision-candidates-note">只读清单，不生成新规则</div>
-  </div>
-  {table}
-</section>"""
+    open_attribute = " open" if rows else ""
+    return f"""<details class="governance-module"{open_attribute}>
+  <summary>修订候选 <span class="section-note">只读清单，不生成新规则</span></summary>
+  <div class="governance-content revision-candidates">{table}</div>
+</details>"""
 
 
 def _render_rule_effect_report(rows: list[Any]) -> str:
@@ -1205,13 +1453,10 @@ def _render_rule_effect_report(rows: list[Any]) -> str:
   </thead>
   <tbody>{body}</tbody>
 </table>"""
-    return f"""<section class="rule-report">
-  <div class="rule-report-head">
-    <div class="rule-report-title">规则回看</div>
-    <div class="rule-report-note">只读统计，不自动改规则</div>
-  </div>
-  {table}
-</section>"""
+    return f"""<details class="governance-module">
+  <summary>规则回看 <span class="section-note">只读统计，不自动改规则</span></summary>
+  <div class="governance-content rule-report">{table}</div>
+</details>"""
 
 
 def _render_knowledge_source_review_report(rows: list[Any]) -> str:
@@ -1250,13 +1495,10 @@ def _render_knowledge_source_review_report(rows: list[Any]) -> str:
   </thead>
   <tbody>{body}</tbody>
 </table>"""
-    return f"""<section class="rule-report">
-  <div class="rule-report-head">
-    <div class="rule-report-title">依据回看</div>
-    <div class="rule-report-note">只读事实，不评价知识好坏</div>
-  </div>
-  {table}
-</section>"""
+    return f"""<details class="governance-module">
+  <summary>依据回看 <span class="section-note">只读事实，不评价知识好坏</span></summary>
+  <div class="governance-content rule-report">{table}</div>
+</details>"""
 
 
 def _render_knowledge_source_identity(row: Any) -> str:
@@ -1417,23 +1659,40 @@ def _form_value(form: dict[str, list[str]], key: str, default: str = "") -> str:
 
 
 def _render_card(card: dict[str, Any]) -> str:
-    return f"""<article>
+    return f"""<article class="decision-card">
   <div class="card-head">
     <div>
-      <div><span class="rule-id">{escape(str(card.get("diagnosis_rule_id", "D-00")))}</span>{escape(str(card.get("judgment", "")))}</div>
+      <div class="card-kicker">当前判断</div>
+      <div><span class="rule-id mono">{
+        escape(str(card.get("diagnosis_rule_id", "D-00")))
+    }</span>{escape(str(card.get("judgment", "")))}</div>
       {_render_match_reasons(card.get("match_reasons", []))}
     </div>
-    <div class="ids">{escape(str(card.get("target_id", "")))} / {escape(str(card.get("own_link_id", "")))}</div>
+    <div class="ids mono">{escape(str(card.get("target_id", "")))} / {
+        escape(str(card.get("own_link_id", "")))
+    }</div>
   </div>
-  <div class="section-grid">
-    {_render_section("判断", card.get("judgment", ""))}
-    {_render_section("证据", _items(card.get("evidence", []), "summary"))}
-    {_render_section("缺口", _items(card.get("gaps", []), "reason"))}
-    {_render_section("动作", card.get("recommended_action", ""))}
-    {_render_section("禁止", _plain_items(card.get("forbidden_actions", [])), risk=True)}
-    {_render_section("回看", _render_review_panel(card))}
-    {_render_section("依据", _basis_items(card), section_class="basis")}
+  <div class="action-rail">
+    {_render_decision_primary("判断", card.get("judgment", ""))}
+    {
+        _render_decision_primary(
+            "动作",
+            card.get("recommended_action", ""),
+            section_class="action",
+        )
+    }
   </div>
+  {
+        _render_decision_secondary(
+            "禁止",
+            _plain_items(card.get("forbidden_actions", [])),
+            risk=True,
+        )
+    }
+  {_render_decision_secondary("回看", _render_review_panel(card))}
+  {_render_support_detail("证据", _items(card.get("evidence", []), "summary"))}
+  {_render_support_detail("缺口", _items(card.get("gaps", []), "reason"))}
+  {_render_support_detail("依据", _basis_items(card))}
 </article>"""
 
 
@@ -1444,15 +1703,33 @@ def _render_match_reasons(match_reasons: object) -> str:
     return f'<div class="match-reasons">命中原因：{reasons}</div>'
 
 
-def _render_section(
-    label: str, content: str, *, risk: bool = False, section_class: str = ""
+def _render_decision_primary(
+    label: str,
+    content: str,
+    *,
+    section_class: str = "",
 ) -> str:
-    risk_class = " risk" if risk else ""
-    class_name = f"section {section_class}".strip()
+    class_name = f"decision-primary {section_class}".strip()
     return f"""<section class="{class_name}">
+  <div class="label">{escape(label)}</div>
+  <div class="value">{content}</div>
+</section>"""
+
+
+def _render_decision_secondary(label: str, content: str, *, risk: bool = False) -> str:
+    risk_class = " risk" if risk else ""
+    surface_class = " risk-surface" if risk else ""
+    return f"""<section class="decision-secondary{surface_class}">
   <div class="label">{escape(label)}</div>
   <div class="value{risk_class}">{content}</div>
 </section>"""
+
+
+def _render_support_detail(label: str, content: str) -> str:
+    return f"""<details class="support-detail">
+  <summary>{escape(label)}</summary>
+  <div class="support-content value">{content}</div>
+</details>"""
 
 
 def _items(items: object, key: str) -> str:

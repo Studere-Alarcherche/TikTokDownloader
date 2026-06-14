@@ -166,7 +166,7 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
     assert "判断原则" in response.text
     assert "来源底账" in response.text
     assert "/knowledge/SK-04.md" in response.text
-    assert '<section class="section basis">' in response.text
+    assert "<summary>依据</summary>" in response.text
     assert "scale_spend" in response.text
     assert "命中原因" in response.text
     assert "点击率稳定" in response.text
@@ -174,7 +174,7 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
     assert "BI" not in response.text
 
 
-def test_home_page_uses_industrial_design_tokens(tmp_path):
+def test_home_page_uses_chinese_first_workbench_tokens(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
 
     with connect(db_path) as conn:
@@ -183,14 +183,97 @@ def test_home_page_uses_industrial_design_tokens(tmp_path):
     response = TestClient(create_app(db_path)).get("/")
 
     assert response.status_code == 200
-    assert "#0B0C0A" in response.text
-    assert "IBM Plex Mono" in response.text
-    assert "#00E676" in response.text
-    assert "box-shadow" not in response.text
+    assert "经营判断工作台" in response.text
+    assert '"PingFang SC"' in response.text
+    assert '"Hiragino Sans GB"' in response.text
+    assert '"SFMono-Regular"' in response.text
+    assert "font-size: 14px" in response.text
+    assert (
+        "body {\n      margin: 0;\n      background: var(--surface);" in response.text
+    )
+    assert 'font-family: "IBM Plex Mono"' not in response.text
     assert "暂无依据回看数据。" in response.text
     assert "暂无规则回看数据。" in response.text
     assert "修订候选" in response.text
     assert "暂无修订候选。" in response.text
+
+
+def test_home_page_prioritizes_diagnosis_and_cards_before_governance(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    diagnosis_position = response.text.index('aria-labelledby="diagnosis-title"')
+    cards_position = response.text.index('aria-label="经营判断结果"')
+    governance_position = response.text.index("治理与复盘")
+
+    assert diagnosis_position < cards_position < governance_position
+
+
+def test_decision_card_prioritizes_action_rail_before_supporting_details(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="先判断当前状态。",
+            evidence=[EvidenceItem(source="metrics", summary="这是证据。")],
+            gaps=[GapItem(field="profit", reason="这是缺口。")],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=False,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, card)
+
+    response = TestClient(create_app(db_path)).get("/")
+    card_html = response.text[response.text.index('<article class="decision-card') :]
+
+    assert card_html.index('<div class="label">判断</div>') < card_html.index(
+        '<div class="label">动作</div>'
+    )
+    assert card_html.index('<div class="label">动作</div>') < card_html.index(
+        '<div class="label">禁止</div>'
+    )
+    assert card_html.index('<div class="label">禁止</div>') < card_html.index(
+        '<div class="label">回看</div>'
+    )
+    assert card_html.index('<div class="label">回看</div>') < card_html.index(
+        "<summary>证据</summary>"
+    )
+    assert card_html.index("<summary>证据</summary>") < card_html.index(
+        "<summary>缺口</summary>"
+    )
+    assert card_html.index("<summary>缺口</summary>") < card_html.index(
+        "<summary>依据</summary>"
+    )
+    assert '<details class="support-detail">' in card_html
+
+
+def test_governance_reports_use_accessible_native_disclosures(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert '<section class="governance" aria-labelledby="governance-title">' in (
+        response.text
+    )
+    assert response.text.count('<details class="governance-module"') == 3
+    assert "<summary>修订候选" in response.text
+    assert "<summary>依据回看" in response.text
+    assert "<summary>规则回看" in response.text
 
 
 def test_home_page_renders_rule_effect_report(tmp_path):
