@@ -229,6 +229,53 @@ def test_build_decision_card_includes_judgment_context_from_local_knowledge():
     )
 
 
+def test_build_decision_card_feeds_explicit_gaps_into_judgment_context():
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="pdd_bbq_paper",
+            own_link_id="link-a",
+            problem_type="action_decision",
+            judgment="当前先补证据。",
+            evidence=[],
+            gaps=[
+                GapItem(
+                    field="profit",
+                    reason="利润未知，不能判断是否值得扩大投入。",
+                )
+            ],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=False,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            retrieved_knowledge=[
+                RetrievedKnowledge(
+                    document_id="SK-04",
+                    layer="skill",
+                    title="数据诊断",
+                    topic="数据诊断",
+                    status="规范化电商 Skill",
+                    snippet="缺少 SKU 成交结构时不要判断低价引流。",
+                    source_path="/knowledge/SK-04.md",
+                    score=120,
+                    matched_terms=["SKU"],
+                    is_temporal=False,
+                )
+            ],
+        )
+    )
+
+    payload = card.as_dict()
+
+    assert payload["judgment_context"]["evidence_gaps"] == [
+        "利润未知，不能判断是否值得扩大投入。",
+        "缺少 SKU 成交结构时不能判断低价 SKU 或主销 SKU 是否被影响。",
+    ]
+
+
 def test_build_decision_card_includes_rule_id_and_business_forbidden_actions():
     card = build_decision_card(
         DecisionCardInput(

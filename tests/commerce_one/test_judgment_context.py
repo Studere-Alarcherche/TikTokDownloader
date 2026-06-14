@@ -65,3 +65,28 @@ def test_build_judgment_context_returns_empty_serializable_context():
         "source_refs": [],
         "temporal_warnings": [],
     }
+
+
+def test_build_judgment_context_prefers_explicit_evidence_gaps():
+    context = build_judgment_context(
+        [
+            RetrievedKnowledge(
+                document_id="doc_skill",
+                layer="skill",
+                title="数据诊断",
+                topic="数据诊断",
+                status="规范化电商 Skill",
+                snippet="缺少 SKU 成交结构时不要判断低价引流。",
+                source_path="/knowledge/SK-04.md",
+                score=120,
+                matched_terms=["SKU"],
+                is_temporal=False,
+            )
+        ],
+        explicit_evidence_gaps=["利润未知，不能判断是否值得扩大投入。"],
+    )
+
+    assert context.as_dict()["evidence_gaps"] == [
+        "利润未知，不能判断是否值得扩大投入。",
+        "缺少 SKU 成交结构时不能判断低价 SKU 或主销 SKU 是否被影响。",
+    ]

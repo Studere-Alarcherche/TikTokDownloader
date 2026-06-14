@@ -88,7 +88,8 @@ class DecisionCard:
             "forbidden_actions": self.forbidden_actions,
             "review_plan": {"review_after_hours": self.review_after_hours},
             "judgment_context": build_judgment_context(
-                self.retrieved_knowledge
+                self.retrieved_knowledge,
+                explicit_evidence_gaps=[gap.reason for gap in self.gaps],
             ).as_dict(),
             "basis": [
                 {

@@ -2,15 +2,15 @@
 
 ## 当前状态
 
-当前节点：`Judgment Context 可审计上下文完成`
+当前节点：`Judgment Context 与显式证据缺口对齐完成`
 
-上一节点：`候选规则人工处理记录完成`
+上一节点：`Judgment Context 可审计上下文完成`
 
 验证证据：
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 81 passed
+# 83 passed
 ```
 
 ## 已完成
@@ -126,12 +126,18 @@ uv run pytest tests/commerce_one -q
   - Decision Card payload 冻结当次 `judgment_context`，便于之后回看判断依据。
   - Web 行动卡在“依据”区先显示判断上下文，再显示来源底账。
   - 当前只做确定性压缩，不调用外部模型、不改写知识库、不自动修改诊断规则。
+- Judgment Context 与显式证据缺口对齐：
+  - `build_judgment_context` 支持 `explicit_evidence_gaps`。
+  - Decision Card 将自身 `GapItem.reason` 传入上下文。
+  - 上下文证据缺口优先展示当前行动卡已确认的缺口，再补充知识库 snippet 推断。
+  - 该节点减少“仅因知识文稿提到利润 / SKU 就生成当前缺口”的粗糙判断。
+  - 当前仍保留 snippet 推断作为兜底，不改变规则命中和 Web 布局。
 
 ## 下一步
 
 下一阶段建议：
 
-- 将 judgment context 与结构化输入缺口进一步对齐，减少仅靠 snippet 识别的粗糙判断。
+- 将 judgment context 的禁止边界继续与 rule_guard 结果对齐，减少仅靠 snippet 识别的粗糙边界。
 - 等样本量和处理记录稳定后，再设计人工规则修订草案文档。
 - 暂停继续堆数据表，避免系统变成 BI。
 
