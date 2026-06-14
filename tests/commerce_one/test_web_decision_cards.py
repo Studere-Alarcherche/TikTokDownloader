@@ -237,7 +237,10 @@ status: "规范化电商 Skill"
 
     home = client.get("/")
     assert "bbq-paper / link-a" in home.text
-    assert "当前不做强动作，先补齐关键证据。" in home.text
+    assert "D-04" in home.text
+    assert "价格压力与投产调整后的规模收缩混合状态" in home.text
+    assert "只测试一个主销 SKU 的价格或优惠承接" in home.text
+    assert "利润未知时不要继续烧、放量或提投产" in home.text
     assert "近3天曝光下降" in home.text
     assert "近3天点击率稳定" in home.text
     assert "近3天转化率下降" in home.text

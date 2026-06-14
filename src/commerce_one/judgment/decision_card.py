@@ -42,6 +42,8 @@ class DecisionCardInput:
     knowledge_cards: list[KnowledgeCard]
     review_after_hours: int
     retrieved_knowledge: list[RetrievedKnowledge] = field(default_factory=list)
+    diagnosis_rule_id: str = "D-00"
+    business_forbidden_actions: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,7 @@ class DecisionCard:
     basis: list[KnowledgeCard]
     guard_violations: list[str]
     retrieved_knowledge: list[RetrievedKnowledge] = field(default_factory=list)
+    diagnosis_rule_id: str = "D-00"
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -67,6 +70,7 @@ class DecisionCard:
             "target_id": self.target_id,
             "own_link_id": self.own_link_id,
             "problem_type": self.problem_type,
+            "diagnosis_rule_id": self.diagnosis_rule_id,
             "section_order": self.section_order,
             "judgment": self.judgment,
             "evidence": [
@@ -125,11 +129,17 @@ def build_decision_card(card_input: DecisionCardInput) -> DecisionCard:
         evidence=card_input.evidence,
         gaps=card_input.gaps,
         recommended_action=recommended_action,
-        forbidden_actions=guard_result.forbidden_actions,
+        forbidden_actions=list(
+            dict.fromkeys(
+                guard_result.forbidden_actions
+                + card_input.business_forbidden_actions
+            )
+        ),
         review_after_hours=card_input.review_after_hours,
         basis=card_input.knowledge_cards,
         guard_violations=guard_result.violations,
         retrieved_knowledge=card_input.retrieved_knowledge,
+        diagnosis_rule_id=card_input.diagnosis_rule_id,
     )
 
 

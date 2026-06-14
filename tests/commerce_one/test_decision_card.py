@@ -180,3 +180,34 @@ def test_build_decision_card_includes_local_knowledge_basis():
     assert payload["basis"][1]["basis_type"] == "local_knowledge"
     assert payload["basis"][1]["source_path"] == "/knowledge/SK-04.md"
     assert payload["basis"][1]["matched_terms"] == ["曝光", "转化率"]
+
+
+def test_build_decision_card_includes_rule_id_and_business_forbidden_actions():
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前更像规模收缩。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            diagnosis_rule_id="D-02",
+            business_forbidden_actions=[
+                "不要因为掉量直接判衰败",
+                "不要因为掉量直接判衰败",
+            ],
+        )
+    )
+
+    payload = card.as_dict()
+
+    assert payload["diagnosis_rule_id"] == "D-02"
+    assert payload["forbidden_actions"] == ["不要因为掉量直接判衰败"]

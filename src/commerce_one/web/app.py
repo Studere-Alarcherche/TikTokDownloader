@@ -17,6 +17,7 @@ from commerce_one.judgment.decision_card import (
     build_decision_card,
     save_decision_card,
 )
+from commerce_one.judgment.combination_rules import diagnose_combination
 from commerce_one.judgment.structured_input import (
     StructuredDiagnosisInput,
     compile_structured_diagnosis,
@@ -87,6 +88,7 @@ def create_app(
                 has_competitor_evidence="has_competitor_evidence" in form,
             )
         )
+        diagnosis = diagnose_combination(compiled)
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
             if app.state.knowledge_root:
@@ -99,14 +101,16 @@ def create_app(
                     target_id=compiled.target_id,
                     own_link_id=compiled.own_link_id,
                     problem_type="structured_diagnosis",
-                    judgment=_manual_judgment(),
+                    judgment=diagnosis.judgment,
                     evidence=compiled.evidence,
                     gaps=compiled.gaps,
-                    proposed_actions=[],
+                    proposed_actions=diagnosis.proposed_actions,
                     rule_context=compiled.rule_context,
                     knowledge_cards=[],
                     review_after_hours=48,
                     retrieved_knowledge=retrieved_knowledge,
+                    diagnosis_rule_id=diagnosis.rule_id,
+                    business_forbidden_actions=diagnosis.forbidden_actions,
                 )
             )
             save_decision_card(conn, card)
@@ -335,6 +339,10 @@ def render_decision_cards_page(
       font-size: 13px;
       overflow-wrap: anywhere;
     }}
+    .rule-id {{
+      color: var(--signal);
+      margin-right: 8px;
+    }}
     .section-grid {{
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -519,10 +527,6 @@ def _trend_control(label: str, name: str) -> str:
     )
 
 
-def _manual_judgment() -> str:
-    return "当前不做强动作，先补齐关键证据。"
-
-
 def _form_value(
     form: dict[str, list[str]], key: str, default: str = ""
 ) -> str:
@@ -536,7 +540,7 @@ def _form_value(
 def _render_card(card: dict[str, Any]) -> str:
     return f"""<article>
   <div class="card-head">
-    <div>{escape(str(card.get("judgment", "")))}</div>
+    <div><span class="rule-id">{escape(str(card.get("diagnosis_rule_id", "D-00")))}</span>{escape(str(card.get("judgment", "")))}</div>
     <div class="ids">{escape(str(card.get("target_id", "")))} / {escape(str(card.get("own_link_id", "")))}</div>
   </div>
   <div class="section-grid">
