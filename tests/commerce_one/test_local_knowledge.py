@@ -1,10 +1,11 @@
+import pytest
+
 from commerce_one.core.db import connect, initialize_schema
 from commerce_one.knowledge.local_library import (
     list_knowledge_layer_counts,
     sync_local_knowledge,
 )
 from commerce_one.knowledge.retrieval import retrieve_knowledge
-import pytest
 
 
 def test_sync_local_knowledge_indexes_operational_layers_idempotently(tmp_path):
@@ -85,6 +86,7 @@ def test_initialize_schema_creates_knowledge_documents_table(tmp_path):
         ).fetchall()
 
     assert "knowledge_documents" in {row["name"] for row in rows}
+    assert "knowledge_index_runs" in {row["name"] for row in rows}
 
 
 def test_sync_local_knowledge_indexes_ai_judgment_yaml_and_removes_stale_rows(
@@ -165,9 +167,16 @@ must_apply_guards:
         rows = conn.execute(
             """
             select
-              id, layer, title, topic, status, source_path, source_fragment
+              id, layer, title, topic, status, source_path, source_fragment,
+              index_slot, index_run_id
             from knowledge_documents
             order by layer, title
+            """
+        ).fetchall()
+        runs = conn.execute(
+            """
+            select source_format, status, document_count
+            from knowledge_index_runs
             """
         ).fetchall()
         retrieved = retrieve_knowledge(
@@ -182,6 +191,11 @@ must_apply_guards:
         "skill": 1,
     }
     assert "stale" not in {row["id"] for row in rows}
+    assert {row["index_slot"] for row in rows} == {"active"}
+    assert all(row["index_run_id"].startswith("kir_") for row in rows)
+    assert [
+        (row["source_format"], row["status"], row["document_count"]) for row in runs
+    ] == [("ai_judgment_yaml_v1", "active", 4)]
     assert {row["source_fragment"] for row in rows} == {
         "change_sku_or_not",
         "link-diagnosis",
@@ -233,3 +247,67 @@ def test_invalid_yaml_candidate_is_rejected_without_replacing_active_index(
         rows = conn.execute("select id, title from knowledge_documents").fetchall()
 
     assert [(row["id"], row["title"]) for row in rows] == [("active", "当前有效知识")]
+
+
+def test_strict_acceptance_rejects_candidate_without_replacing_active_index(
+    tmp_path,
+):
+    root = tmp_path / "AI经营判断核心"
+    router_dir = root / "01_router"
+    router_dir.mkdir(parents=True)
+    (router_dir / "router-index.yaml").write_text(
+        """---
+routers:
+- id: traffic_drop
+  query_triggers:
+  - 掉量
+""",
+        encoding="utf-8",
+    )
+
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id, layer, title, body, source_path, content_sha256,
+              source_modified_at, index_slot, index_run_id
+            ) values (
+              'active', 'skill', '当前有效知识', '有效内容',
+              '/knowledge/active.md', 'active', 0, 'active', 'manual'
+            )
+            """
+        )
+        conn.commit()
+
+        with pytest.raises(ValueError, match="candidate knowledge index rejected"):
+            sync_local_knowledge(conn, root, require_acceptance=True)
+        active_rows = conn.execute(
+            """
+            select id, title
+            from knowledge_documents
+            where index_slot = 'active'
+            """
+        ).fetchall()
+        candidate_rows = conn.execute(
+            """
+            select id, title
+            from knowledge_documents
+            where index_slot = 'candidate'
+            """
+        ).fetchall()
+        rejected_runs = conn.execute(
+            """
+            select status, document_count, error_message
+            from knowledge_index_runs
+            where status = 'rejected'
+            """
+        ).fetchall()
+
+    assert [(row["id"], row["title"]) for row in active_rows] == [
+        ("active", "当前有效知识")
+    ]
+    assert [row["title"] for row in candidate_rows] == ["traffic_drop"]
+    assert len(rejected_runs) == 1
+    assert rejected_runs[0]["document_count"] == 1
+    assert "missing required layers" in rejected_runs[0]["error_message"]

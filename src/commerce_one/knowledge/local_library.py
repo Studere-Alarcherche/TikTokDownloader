@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
 from pathlib import Path
 import re
 import sqlite3
 from typing import Any
+from uuid import uuid4
 
 import yaml
 
@@ -28,6 +30,21 @@ YAML_LAYER_DIRS = {
     "06_packs": "pack",
 }
 
+ACCEPTANCE_CASES = (
+    {
+        "query": "这个链接不动，要不要改SKU？",
+        "required_layers": {"router", "pack", "guard", "skill"},
+    },
+    {
+        "query": "近三天曝光和花费下降是不是衰败？",
+        "required_layers": {"router", "guard", "rule"},
+    },
+    {
+        "query": "全站投产高是不是可以放量？",
+        "required_layers": {"pack", "guard", "skill"},
+    },
+)
+
 
 @dataclass(frozen=True)
 class LocalKnowledgeSyncResult:
@@ -35,6 +52,9 @@ class LocalKnowledgeSyncResult:
     layer_counts: dict[str, int]
     source_format: str = ""
     source_root: str = ""
+    run_id: str = ""
+    accepted: bool = True
+    acceptance_errors: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -52,7 +72,10 @@ class CanonicalKnowledgeDocument:
 
 
 def sync_local_knowledge(
-    conn: sqlite3.Connection, knowledge_root: str | Path
+    conn: sqlite3.Connection,
+    knowledge_root: str | Path,
+    *,
+    require_acceptance: bool = False,
 ) -> LocalKnowledgeSyncResult:
     root = Path(knowledge_root).resolve()
     source_format = detect_knowledge_format(root)
@@ -62,45 +85,154 @@ def sync_local_knowledge(
         documents = _load_legacy_markdown_documents(root)
 
     _validate_documents(documents)
+    run_id = f"kir_{uuid4().hex}"
+    layer_counts = _layer_counts_for_documents(documents)
+    acceptance_errors: list[str] = []
+    rejected = False
     with conn:
-        conn.execute("delete from knowledge_documents")
-        for document in documents:
+        conn.execute(
+            """
+            insert into knowledge_index_runs (
+              id,
+              source_root,
+              source_format,
+              status,
+              document_count,
+              layer_counts_json
+            ) values (?, ?, ?, 'candidate', ?, ?)
+            """,
+            (
+                run_id,
+                str(root),
+                source_format,
+                len(documents),
+                json.dumps(layer_counts, ensure_ascii=False, sort_keys=True),
+            ),
+        )
+        conn.execute("delete from knowledge_documents where index_slot = 'candidate'")
+        _insert_documents(conn, documents, run_id=run_id, index_slot="candidate")
+
+        if require_acceptance:
+            acceptance_errors = evaluate_candidate_acceptance(conn)
+            if acceptance_errors:
+                rejected = True
+                conn.execute(
+                    """
+                    update knowledge_index_runs
+                    set status = 'rejected',
+                        acceptance_json = ?,
+                        error_message = ?
+                    where id = ?
+                    """,
+                    (
+                        json.dumps(
+                            {"errors": acceptance_errors},
+                            ensure_ascii=False,
+                            sort_keys=True,
+                        ),
+                        "; ".join(acceptance_errors),
+                        run_id,
+                    ),
+                )
+        if not rejected:
+            conn.execute("delete from knowledge_documents")
+            _insert_documents(conn, documents, run_id=run_id, index_slot="active")
             conn.execute(
                 """
-                insert into knowledge_documents (
-                  id,
-                  layer,
-                  title,
-                  topic,
-                  status,
-                  body,
-                  source_path,
-                  source_fragment,
-                  content_sha256,
-                  source_modified_at,
-                  indexed_at
-                ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)
+                update knowledge_index_runs
+                set status = 'active',
+                    acceptance_json = ?,
+                    activated_at = current_timestamp
+                where id = ?
                 """,
                 (
-                    document.id,
-                    document.layer,
-                    document.title,
-                    document.topic,
-                    document.status,
-                    document.body,
-                    document.source_path,
-                    document.source_fragment,
-                    document.content_sha256,
-                    document.source_modified_at,
+                    json.dumps(
+                        {"errors": acceptance_errors},
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    ),
+                    run_id,
                 ),
             )
+
+    if rejected:
+        raise ValueError(
+            f"candidate knowledge index rejected: {'; '.join(acceptance_errors)}"
+        )
 
     return LocalKnowledgeSyncResult(
         indexed_count=len(documents),
         layer_counts=list_knowledge_layer_counts(conn),
         source_format=source_format,
         source_root=str(root),
+        run_id=run_id,
+        accepted=True,
+        acceptance_errors=tuple(acceptance_errors),
     )
+
+
+def _insert_documents(
+    conn: sqlite3.Connection,
+    documents: list[CanonicalKnowledgeDocument],
+    *,
+    run_id: str,
+    index_slot: str,
+) -> None:
+    for document in documents:
+        conn.execute(
+            """
+            insert into knowledge_documents (
+              id,
+              layer,
+              title,
+              topic,
+              status,
+              body,
+              source_path,
+              source_fragment,
+              content_sha256,
+              source_modified_at,
+              index_run_id,
+              index_slot,
+              indexed_at
+            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)
+            """,
+            (
+                document.id,
+                document.layer,
+                document.title,
+                document.topic,
+                document.status,
+                document.body,
+                document.source_path,
+                document.source_fragment,
+                document.content_sha256,
+                document.source_modified_at,
+                run_id,
+                index_slot,
+            ),
+        )
+
+
+def evaluate_candidate_acceptance(conn: sqlite3.Connection) -> list[str]:
+    from commerce_one.knowledge.retrieval import retrieve_knowledge
+
+    errors = []
+    for case in ACCEPTANCE_CASES:
+        results = retrieve_knowledge(
+            conn,
+            query=str(case["query"]),
+            limit=8,
+            index_slot="candidate",
+        )
+        layers = {result.layer for result in results}
+        missing = set(case["required_layers"]) - layers
+        if missing:
+            errors.append(
+                "missing required layers for "
+                f"{case['query']}: {', '.join(sorted(missing))}"
+            )
+    return errors
 
 
 def detect_knowledge_format(root: str | Path) -> str:
@@ -293,16 +425,29 @@ def _validate_documents(documents: list[CanonicalKnowledgeDocument]) -> None:
         ids.add(document.id)
 
 
-def list_knowledge_layer_counts(conn: sqlite3.Connection) -> dict[str, int]:
+def list_knowledge_layer_counts(
+    conn: sqlite3.Connection, *, index_slot: str = "active"
+) -> dict[str, int]:
     rows = conn.execute(
         """
         select layer, count(*) as count
         from knowledge_documents
+        where index_slot = ?
         group by layer
         order by layer
-        """
+        """,
+        (index_slot,),
     ).fetchall()
     return {row["layer"]: row["count"] for row in rows}
+
+
+def _layer_counts_for_documents(
+    documents: list[CanonicalKnowledgeDocument],
+) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for document in documents:
+        counts[document.layer] = counts.get(document.layer, 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def _parse_document(text: str) -> tuple[dict[str, str], str]:

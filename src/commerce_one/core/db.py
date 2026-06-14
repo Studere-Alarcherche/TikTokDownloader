@@ -178,7 +178,7 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
         );
 
         create table if not exists knowledge_documents (
-          id text primary key,
+          id text not null,
           layer text not null,
           title text not null,
           topic text not null default '',
@@ -188,7 +188,27 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           source_fragment text not null default '',
           content_sha256 text not null,
           source_modified_at real not null,
-          indexed_at text not null default current_timestamp
+          index_run_id text not null default 'legacy-active',
+          index_slot text not null default 'active' check (
+            index_slot in ('active', 'candidate')
+          ),
+          indexed_at text not null default current_timestamp,
+          primary key (id, index_slot)
+        );
+
+        create table if not exists knowledge_index_runs (
+          id text primary key,
+          source_root text not null,
+          source_format text not null,
+          status text not null check (
+            status in ('candidate', 'active', 'rejected')
+          ),
+          document_count integer not null default 0,
+          layer_counts_json text not null default '{}',
+          acceptance_json text not null default '{}',
+          error_message text not null default '',
+          created_at text not null default current_timestamp,
+          activated_at text
         );
         """
     )
@@ -210,7 +230,13 @@ def _migrate_knowledge_documents(conn: sqlite3.Connection) -> None:
         if indexed_columns == ["source_path"]:
             unique_source_path = True
             break
-    if "source_fragment" in columns and not unique_source_path:
+    if (
+        "source_fragment" in columns
+        and "index_run_id" in columns
+        and "index_slot" in columns
+        and _knowledge_documents_primary_key(conn) == ["id", "index_slot"]
+        and not unique_source_path
+    ):
         return
 
     conn.executescript(
@@ -218,7 +244,7 @@ def _migrate_knowledge_documents(conn: sqlite3.Connection) -> None:
         alter table knowledge_documents rename to knowledge_documents_legacy;
 
         create table knowledge_documents (
-          id text primary key,
+          id text not null,
           layer text not null,
           title text not null,
           topic text not null default '',
@@ -228,7 +254,12 @@ def _migrate_knowledge_documents(conn: sqlite3.Connection) -> None:
           source_fragment text not null default '',
           content_sha256 text not null,
           source_modified_at real not null,
-          indexed_at text not null default current_timestamp
+          index_run_id text not null default 'legacy-active',
+          index_slot text not null default 'active' check (
+            index_slot in ('active', 'candidate')
+          ),
+          indexed_at text not null default current_timestamp,
+          primary key (id, index_slot)
         );
         """
     )
@@ -239,16 +270,35 @@ def _migrate_knowledge_documents(conn: sqlite3.Connection) -> None:
     fragment_expression = (
         "source_fragment" if "source_fragment" in legacy_columns else "''"
     )
+    index_run_expression = (
+        "index_run_id" if "index_run_id" in legacy_columns else "'legacy-active'"
+    )
+    index_slot_expression = (
+        "index_slot" if "index_slot" in legacy_columns else "'active'"
+    )
     conn.execute(
         f"""
         insert into knowledge_documents (
           id, layer, title, topic, status, body, source_path, source_fragment,
-          content_sha256, source_modified_at, indexed_at
+          content_sha256, source_modified_at, index_run_id, index_slot,
+          indexed_at
         )
         select
           id, layer, title, topic, status, body, source_path,
-          {fragment_expression}, content_sha256, source_modified_at, indexed_at
+          {fragment_expression}, content_sha256, source_modified_at,
+          {index_run_expression}, {index_slot_expression}, indexed_at
         from knowledge_documents_legacy
         """
     )
     conn.execute("drop table knowledge_documents_legacy")
+
+
+def _knowledge_documents_primary_key(conn: sqlite3.Connection) -> list[str]:
+    rows = conn.execute("pragma table_info(knowledge_documents)").fetchall()
+    return [
+        row["name"]
+        for row in sorted(
+            (row for row in rows if row["pk"]),
+            key=lambda item: item["pk"],
+        )
+    ]

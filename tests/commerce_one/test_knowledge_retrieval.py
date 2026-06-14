@@ -116,3 +116,44 @@ def test_retrieve_knowledge_prioritizes_sop_and_skill_over_temporal_rules(tmp_pa
     assert results[-1].layer == "temporal_rule"
     assert results[-1].is_temporal is True
     assert results[0].source_path.startswith("/knowledge/")
+
+
+def test_retrieve_knowledge_reads_active_index_by_default(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        _insert_document(
+            conn,
+            document_id="active-data",
+            layer="sop",
+            title="活动索引数据诊断",
+            topic="数据诊断",
+            body="曝光、点击率、转化率必须联动判断。",
+            source_path="/knowledge/active.md",
+        )
+        _insert_document(
+            conn,
+            document_id="candidate-data",
+            layer="sop",
+            title="候选索引数据诊断",
+            topic="数据诊断",
+            body="候选曝光、点击率、转化率。",
+            source_path="/knowledge/candidate.md",
+        )
+        conn.execute(
+            """
+            update knowledge_documents
+            set index_slot = 'candidate'
+            where id = 'candidate-data'
+            """
+        )
+        conn.commit()
+
+        results = retrieve_knowledge(
+            conn,
+            query="曝光下降，点击率稳定，转化率下降",
+            limit=8,
+        )
+
+    assert [result.document_id for result in results] == ["active-data"]

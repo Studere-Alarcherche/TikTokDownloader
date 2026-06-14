@@ -115,7 +115,11 @@ def route_problem(query: str) -> ProblemRoute:
 
 
 def retrieve_knowledge(
-    conn: sqlite3.Connection, *, query: str, limit: int = 8
+    conn: sqlite3.Connection,
+    *,
+    query: str,
+    limit: int = 8,
+    index_slot: str = "active",
 ) -> list[RetrievedKnowledge]:
     route = route_problem(query)
     if not route.topics and not route.terms:
@@ -125,7 +129,9 @@ def retrieve_knowledge(
         """
         select id, layer, title, topic, status, body, source_path
         from knowledge_documents
-        """
+        where index_slot = ?
+        """,
+        (index_slot,),
     ).fetchall()
 
     results = []
