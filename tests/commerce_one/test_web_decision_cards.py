@@ -10,7 +10,9 @@ from commerce_one.judgment.decision_card import (
 )
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    RuleCandidateProcessingInput,
     RuleReviewNoteInput,
+    save_rule_candidate_processing,
     save_rule_review_note,
     save_decision_review,
 )
@@ -242,6 +244,37 @@ def test_home_page_renders_rule_revision_candidates(tmp_path):
     assert "规则候选修订" in response.text
     assert "恶化" in response.text
     assert "样本不足" in response.text
+    assert 'action="/rules/D-04/candidate-processing"' in response.text
+
+
+def test_home_page_renders_rule_candidate_processing(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="revision_candidate",
+                note="规则候选修订",
+            ),
+        )
+        save_rule_candidate_processing(
+            conn,
+            RuleCandidateProcessingInput(
+                rule_id="D-04",
+                processing_status="reviewed",
+                note="已经人工复盘",
+            ),
+        )
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "处理状态" in response.text
+    assert "已复盘" in response.text
+    assert "已经人工复盘" in response.text
+    assert 'action="/rules/D-04/candidate-processing"' in response.text
 
 
 def test_post_rule_review_note_appends_and_renders_latest_note(tmp_path):
@@ -290,6 +323,49 @@ def test_post_rule_review_note_appends_and_renders_latest_note(tmp_path):
     home = client.get("/")
     assert "候选修订" in home.text
     assert "规则候选修订" in home.text
+
+
+def test_post_rule_candidate_processing_appends_and_renders_latest_status(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_rule_review_note(
+            conn,
+            RuleReviewNoteInput(
+                rule_id="D-04",
+                review_status="revision_candidate",
+                note="规则候选修订",
+            ),
+        )
+
+    client = TestClient(create_app(db_path))
+    response = client.post(
+        "/rules/D-04/candidate-processing",
+        data={
+            "processing_status": "draft_created",
+            "note": "已形成修订草案",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    home = client.get("/")
+    assert "已形成修订草案" in home.text
+    assert "处理记录：已形成修订草案" in home.text
+
+
+def test_post_rule_candidate_processing_rejects_invalid_input(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).post(
+        "/rules/D-04/candidate-processing",
+        data={"processing_status": "auto_rewrite"},
+    )
+
+    assert response.status_code == 400
 
 
 def test_post_rule_review_note_rejects_invalid_input(tmp_path):

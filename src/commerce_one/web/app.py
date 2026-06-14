@@ -19,11 +19,14 @@ from commerce_one.judgment.decision_card import (
 )
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    RuleCandidateProcessingInput,
     RuleReviewNoteInput,
     list_latest_decision_reviews,
+    list_latest_rule_candidate_processing,
     list_latest_rule_review_notes,
     list_rule_effect_report,
     list_rule_revision_candidates,
+    save_rule_candidate_processing,
     save_rule_review_note,
     save_decision_review,
 )
@@ -58,6 +61,9 @@ def create_app(
                 conn, rule_effect_report
             )
             rule_revision_candidates = list_rule_revision_candidates(conn)
+            rule_revision_candidates = attach_latest_rule_candidate_processing(
+                conn, rule_revision_candidates
+            )
             knowledge_counts = list_knowledge_layer_counts(conn)
         return render_decision_cards_page(
             cards,
@@ -180,6 +186,24 @@ def create_app(
                 raise HTTPException(status_code=400, detail=str(error)) from error
         return RedirectResponse("/", status_code=303)
 
+    @app.post("/rules/{rule_id}/candidate-processing")
+    async def create_rule_candidate_processing(
+        rule_id: str, request: Request
+    ) -> RedirectResponse:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        processing_input = RuleCandidateProcessingInput(
+            rule_id=rule_id,
+            processing_status=_form_value(form, "processing_status"),
+            note=_form_value(form, "note"),
+        )
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            try:
+                save_rule_candidate_processing(conn, processing_input)
+            except ValueError as error:
+                raise HTTPException(status_code=400, detail=str(error)) from error
+        return RedirectResponse("/", status_code=303)
+
     return app
 
 
@@ -239,6 +263,37 @@ def attach_latest_rule_review_notes(
                 "review_status": latest_note.review_status,
                 "note": latest_note.note,
                 "created_at": latest_note.created_at,
+            }
+        view_rows.append(view_row)
+    return view_rows
+
+
+def attach_latest_rule_candidate_processing(
+    conn: sqlite3.Connection, rows: list[Any]
+) -> list[dict[str, Any]]:
+    latest_processing = list_latest_rule_candidate_processing(
+        conn, [str(row.rule_id) for row in rows]
+    )
+    view_rows = []
+    for row in rows:
+        processing = latest_processing.get(str(row.rule_id))
+        view_row = {
+            "rule_id": row.rule_id,
+            "total_reviews": row.total_reviews,
+            "improved_count": row.improved_count,
+            "unchanged_count": row.unchanged_count,
+            "worse_count": row.worse_count,
+            "inconclusive_count": row.inconclusive_count,
+            "sample_status": row.sample_status,
+            "note": row.note,
+            "note_created_at": row.note_created_at,
+            "latest_processing": None,
+        }
+        if processing is not None:
+            view_row["latest_processing"] = {
+                "processing_status": processing.processing_status,
+                "note": processing.note,
+                "created_at": processing.created_at,
             }
         view_rows.append(view_row)
     return view_rows
@@ -792,6 +847,8 @@ def _render_rule_revision_candidates(rows: list[Any]) -> str:
   <td>{escape(str(_row_value(row, "sample_status")))}</td>
   <td>{escape(str(_row_value(row, "note")))}</td>
   <td>{escape(str(_row_value(row, "note_created_at")))}</td>
+  <td>{_render_latest_candidate_processing(_row_value(row, "latest_processing"))}</td>
+  <td>{_render_candidate_processing_form(str(_row_value(row, "rule_id")))}</td>
 </tr>"""
             for row in rows
         )
@@ -806,6 +863,8 @@ def _render_rule_revision_candidates(rows: list[Any]) -> str:
       <th>状态</th>
       <th>最新备注</th>
       <th>标记时间</th>
+      <th>处理状态</th>
+      <th>记录处理</th>
     </tr>
   </thead>
   <tbody>{body}</tbody>
@@ -894,6 +953,44 @@ def _render_rule_note_form(rule_id: str) -> str:
   <input name="note" placeholder="人工备注">
   <button type="submit">记录备注</button>
 </form>"""
+
+
+def _render_latest_candidate_processing(latest_processing: object) -> str:
+    if not isinstance(latest_processing, dict):
+        return '<div class="rule-note"><span class="rule-note-text">暂无处理记录</span></div>'
+    status = _candidate_processing_status_label(
+        str(latest_processing.get("processing_status", ""))
+    )
+    note = escape(str(latest_processing.get("note", "")))
+    note_line = (
+        f'<span class="rule-note-text">处理记录：{note}</span>' if note else ""
+    )
+    return f"""<div class="rule-note">
+  <span class="rule-note-status">处理状态：{escape(status)}</span>
+  {note_line}
+</div>"""
+
+
+def _render_candidate_processing_form(rule_id: str) -> str:
+    escaped_rule_id = escape(rule_id)
+    return f"""<form class="rule-note-form" method="post" action="/rules/{escaped_rule_id}/candidate-processing">
+  <select name="processing_status" aria-label="候选处理状态">
+    <option value="deferred">暂缓</option>
+    <option value="reviewed">已复盘</option>
+    <option value="draft_created">已形成修订草案</option>
+  </select>
+  <input name="note" placeholder="处理备注">
+  <button type="submit">记录处理</button>
+</form>"""
+
+
+def _candidate_processing_status_label(status: str) -> str:
+    labels = {
+        "deferred": "暂缓",
+        "reviewed": "已复盘",
+        "draft_created": "已形成修订草案",
+    }
+    return labels.get(status, "暂缓")
 
 
 def _rule_note_status_label(status: str) -> str:

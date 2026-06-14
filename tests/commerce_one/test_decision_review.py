@@ -3,11 +3,14 @@ import pytest
 from commerce_one.core.db import connect, initialize_schema
 from commerce_one.judgment.decision_review import (
     DecisionReviewInput,
+    RuleCandidateProcessingInput,
     RuleReviewNoteInput,
     list_latest_decision_reviews,
+    list_latest_rule_candidate_processing,
     list_latest_rule_review_notes,
     list_rule_effect_report,
     list_rule_revision_candidates,
+    save_rule_candidate_processing,
     save_rule_review_note,
     save_decision_review,
 )
@@ -48,6 +51,7 @@ def test_initialize_schema_creates_decision_reviews_table(tmp_path):
 
     assert "decision_reviews" in {row["name"] for row in rows}
     assert "rule_review_notes" in {row["name"] for row in rows}
+    assert "rule_candidate_processing" in {row["name"] for row in rows}
 
 
 def test_reviews_are_append_only_and_latest_review_is_selected(tmp_path):
@@ -355,3 +359,63 @@ def test_rule_revision_candidates_include_rules_without_review_rows(tmp_path):
     assert candidates[0].worse_count == 0
     assert candidates[0].inconclusive_count == 0
     assert candidates[0].sample_status == "样本不足"
+
+
+def test_rule_candidate_processing_is_append_only_and_latest_is_selected(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        first_id = save_rule_candidate_processing(
+            conn,
+            RuleCandidateProcessingInput(
+                rule_id="D-04",
+                processing_status="deferred",
+                note="先暂缓，等更多回看",
+            ),
+        )
+        second_id = save_rule_candidate_processing(
+            conn,
+            RuleCandidateProcessingInput(
+                rule_id="D-04",
+                processing_status="draft_created",
+                note="已形成修订草案",
+            ),
+        )
+        latest = list_latest_rule_candidate_processing(conn, ["D-04"])
+
+    assert first_id.startswith("rcp_")
+    assert second_id.startswith("rcp_")
+    assert first_id != second_id
+    assert latest["D-04"].processing_status == "draft_created"
+    assert latest["D-04"].note == "已形成修订草案"
+
+
+def test_rule_candidate_processing_rejects_invalid_status(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+
+        with pytest.raises(
+            ValueError, match="unsupported rule candidate processing status"
+        ):
+            save_rule_candidate_processing(
+                conn,
+                RuleCandidateProcessingInput(
+                    rule_id="D-04",
+                    processing_status="auto_rewrite",
+                    note="不要自动改规则",
+                ),
+            )
+
+
+def test_rule_candidate_processing_rejects_empty_rule_id(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+
+        with pytest.raises(ValueError, match="rule id is required"):
+            save_rule_candidate_processing(
+                conn,
+                RuleCandidateProcessingInput(
+                    rule_id=" ",
+                    processing_status="reviewed",
+                    note="已复盘",
+                ),
+            )

@@ -12,6 +12,11 @@ RULE_REVIEW_STATUSES = {
     "possibly_too_broad",
     "revision_candidate",
 }
+RULE_CANDIDATE_PROCESSING_STATUSES = {
+    "deferred",
+    "reviewed",
+    "draft_created",
+}
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,22 @@ class RuleReviewNote:
     id: str
     rule_id: str
     review_status: str
+    note: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class RuleCandidateProcessingInput:
+    rule_id: str
+    processing_status: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class RuleCandidateProcessing:
+    id: str
+    rule_id: str
+    processing_status: str
     note: str
     created_at: str
 
@@ -262,6 +283,76 @@ def list_latest_rule_review_notes(
             id=row["id"],
             rule_id=rule_id,
             review_status=row["review_status"],
+            note=row["note"],
+            created_at=row["created_at"],
+        )
+    return latest
+
+
+def save_rule_candidate_processing(
+    conn: sqlite3.Connection, processing_input: RuleCandidateProcessingInput
+) -> str:
+    rule_id = processing_input.rule_id.strip()
+    if not rule_id:
+        raise ValueError("rule id is required")
+    if processing_input.processing_status not in RULE_CANDIDATE_PROCESSING_STATUSES:
+        raise ValueError(
+            "unsupported rule candidate processing status: "
+            f"{processing_input.processing_status}"
+        )
+
+    processing_id = f"rcp_{uuid4().hex}"
+    conn.execute(
+        """
+        insert into rule_candidate_processing (
+          id,
+          rule_id,
+          processing_status,
+          note
+        ) values (?, ?, ?, ?)
+        """,
+        (
+            processing_id,
+            rule_id,
+            processing_input.processing_status,
+            processing_input.note.strip(),
+        ),
+    )
+    conn.commit()
+    return processing_id
+
+
+def list_latest_rule_candidate_processing(
+    conn: sqlite3.Connection, rule_ids: list[str]
+) -> dict[str, RuleCandidateProcessing]:
+    clean_rule_ids = [rule_id.strip() for rule_id in rule_ids if rule_id.strip()]
+    if not clean_rule_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in clean_rule_ids)
+    rows = conn.execute(
+        f"""
+        select
+          id,
+          rule_id,
+          processing_status,
+          note,
+          created_at
+        from rule_candidate_processing
+        where rule_id in ({placeholders})
+        order by created_at desc, rowid desc
+        """,
+        clean_rule_ids,
+    ).fetchall()
+
+    latest: dict[str, RuleCandidateProcessing] = {}
+    for row in rows:
+        rule_id = row["rule_id"]
+        if rule_id in latest:
+            continue
+        latest[rule_id] = RuleCandidateProcessing(
+            id=row["id"],
+            rule_id=rule_id,
+            processing_status=row["processing_status"],
             note=row["note"],
             created_at=row["created_at"],
         )

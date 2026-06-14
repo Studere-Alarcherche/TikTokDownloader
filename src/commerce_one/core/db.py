@@ -152,6 +152,16 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           created_at text not null default current_timestamp
         );
 
+        create table if not exists rule_candidate_processing (
+          id text primary key,
+          rule_id text not null,
+          processing_status text not null check (
+            processing_status in ('deferred', 'reviewed', 'draft_created')
+          ),
+          note text not null default '',
+          created_at text not null default current_timestamp
+        );
+
         create table if not exists knowledge_documents (
           id text primary key,
           layer text not null,
