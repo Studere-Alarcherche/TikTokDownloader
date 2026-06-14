@@ -676,6 +676,21 @@ def render_decision_cards_page(
       padding: 10px;
       background: var(--panel);
     }}
+    .judgment-context {{
+      display: grid;
+      gap: 10px;
+      margin-bottom: 12px;
+    }}
+    .context-block {{
+      border: 1px solid var(--line);
+      background: var(--panel);
+      padding: 10px;
+    }}
+    .context-label {{
+      display: block;
+      color: var(--signal);
+      margin-bottom: 6px;
+    }}
     .basis-title {{
       display: block;
       color: var(--text);
@@ -1049,7 +1064,7 @@ def _render_card(card: dict[str, Any]) -> str:
     {_render_section("动作", card.get("recommended_action", ""))}
     {_render_section("禁止", _plain_items(card.get("forbidden_actions", [])), risk=True)}
     {_render_section("回看", _render_review_panel(card))}
-    {_render_section("依据", _basis_items(card.get("basis", [])), section_class="basis")}
+    {_render_section("依据", _basis_items(card), section_class="basis")}
   </div>
 </article>"""
 
@@ -1085,35 +1100,96 @@ def _plain_items(items: object) -> str:
     return _list([escape(str(item)) for item in items])
 
 
-def _basis_items(items: object) -> str:
+def _basis_items(card: dict[str, Any]) -> str:
+    items = card.get("basis", [])
     if not isinstance(items, list) or not items:
-        return ""
-    values = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        if item.get("basis_type") == "local_knowledge":
-            document_id = item.get("document_id", "")
-            title = item.get("title", "")
-            layer = item.get("layer", "")
-            matched_terms = item.get("matched_terms", [])
-            source_path = item.get("source_path", "")
-            source_ref = _source_ref(str(document_id), str(source_path))
-            terms = "、".join(str(term) for term in matched_terms)
-            values.append(
-                (
-                    f'<span class="basis-title">{escape(f"{source_ref} {title}".strip())}</span>'
-                    f'<span class="basis-meta">{escape(f"{layer} · 命中：{terms}")}</span>'
-                    f'<span class="basis-path">{escape(str(source_path))}</span>'
+        source_ledger = ""
+    else:
+        values = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if item.get("basis_type") == "local_knowledge":
+                document_id = item.get("document_id", "")
+                title = item.get("title", "")
+                layer = item.get("layer", "")
+                matched_terms = item.get("matched_terms", [])
+                source_path = item.get("source_path", "")
+                source_ref = _source_ref(str(document_id), str(source_path))
+                terms = "、".join(str(term) for term in matched_terms)
+                values.append(
+                    (
+                        f'<span class="basis-title">{escape(f"{source_ref} {title}".strip())}</span>'
+                        f'<span class="basis-meta">{escape(f"{layer} · 命中：{terms}")}</span>'
+                        f'<span class="basis-path">{escape(str(source_path))}</span>'
+                    )
                 )
+                continue
+            card_id = item.get("knowledge_card_id", "")
+            title = item.get("title", "")
+            values.append(
+                f'<span class="basis-title">{escape(f"{card_id} {title}".strip())}</span>'
             )
-            continue
-        card_id = item.get("knowledge_card_id", "")
-        title = item.get("title", "")
-        values.append(
-            f'<span class="basis-title">{escape(f"{card_id} {title}".strip())}</span>'
+        source_ledger = (
+            '<div class="context-block"><span class="context-label">来源底账</span>'
+            f'{_list(values, class_name="basis-list")}</div>'
         )
-    return _list(values, class_name="basis-list")
+
+    context = _render_judgment_context(card.get("judgment_context"))
+    return context + source_ledger
+
+
+def _render_judgment_context(context: object) -> str:
+    if not isinstance(context, dict):
+        return ""
+    sections = []
+    topics = context.get("topics")
+    if isinstance(topics, list) and topics:
+        sections.append(
+            _context_block(
+                "判断上下文",
+                f"命中主题：{'、'.join(escape(str(topic)) for topic in topics)}",
+            )
+        )
+    principles = context.get("principles")
+    if isinstance(principles, list) and principles:
+        values = []
+        for principle in principles:
+            if not isinstance(principle, dict):
+                continue
+            title = str(principle.get("title", ""))
+            summary = str(principle.get("summary", ""))
+            values.append(escape(f"{title}：{summary}"))
+        sections.append(_context_block("判断原则", _list(values)))
+    boundaries = context.get("forbidden_boundaries")
+    if isinstance(boundaries, list) and boundaries:
+        sections.append(
+            _context_block(
+                "禁止边界", _list([escape(str(item)) for item in boundaries])
+            )
+        )
+    gaps = context.get("evidence_gaps")
+    if isinstance(gaps, list) and gaps:
+        sections.append(
+            _context_block("证据缺口", _list([escape(str(item)) for item in gaps]))
+        )
+    warnings = context.get("temporal_warnings")
+    if isinstance(warnings, list) and warnings:
+        sections.append(
+            _context_block(
+                "时效风险", _list([escape(str(item)) for item in warnings])
+            )
+        )
+    if not sections:
+        return ""
+    return f'<div class="judgment-context">{"".join(sections)}</div>'
+
+
+def _context_block(label: str, content: str) -> str:
+    return f"""<div class="context-block">
+  <span class="context-label">{escape(label)}</span>
+  {content}
+</div>"""
 
 
 def _review_text(review_plan: object) -> str:

@@ -5,6 +5,7 @@ import json
 import sqlite3
 from uuid import uuid4
 
+from commerce_one.judgment.context import build_judgment_context
 from commerce_one.judgment.rule_guard import (
     ProposedAction,
     RuleGuardInput,
@@ -86,6 +87,9 @@ class DecisionCard:
             "recommended_action": self.recommended_action,
             "forbidden_actions": self.forbidden_actions,
             "review_plan": {"review_after_hours": self.review_after_hours},
+            "judgment_context": build_judgment_context(
+                self.retrieved_knowledge
+            ).as_dict(),
             "basis": [
                 {
                     "basis_type": "guard",

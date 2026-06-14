@@ -182,6 +182,53 @@ def test_build_decision_card_includes_local_knowledge_basis():
     assert payload["basis"][1]["matched_terms"] == ["曝光", "转化率"]
 
 
+def test_build_decision_card_includes_judgment_context_from_local_knowledge():
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="pdd_bbq_paper",
+            own_link_id="link-a",
+            problem_type="action_decision",
+            judgment="当前先补齐利润和 SKU 结构。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=False,
+                has_sku_mix=False,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+            retrieved_knowledge=[
+                RetrievedKnowledge(
+                    document_id="SK-04",
+                    layer="skill",
+                    title="数据诊断",
+                    topic="数据诊断",
+                    status="规范化电商 Skill",
+                    snippet="曝光、点击率、转化率需要联动判断。缺少利润和 SKU 成交结构时不要给强动作。",
+                    source_path="/knowledge/SK-04.md",
+                    score=120,
+                    matched_terms=["曝光", "转化率", "利润", "SKU"],
+                    is_temporal=False,
+                )
+            ],
+        )
+    )
+
+    payload = card.as_dict()
+
+    assert payload["judgment_context"]["topics"] == ["数据诊断"]
+    assert payload["judgment_context"]["principles"][0]["title"] == "数据诊断"
+    assert (
+        "利润未知时不能给继续烧、放量或提投产结论。"
+        in payload["judgment_context"]["forbidden_boundaries"]
+    )
+    assert payload["judgment_context"]["source_refs"][0]["source_path"] == (
+        "/knowledge/SK-04.md"
+    )
+
+
 def test_build_decision_card_includes_rule_id_and_business_forbidden_actions():
     card = build_decision_card(
         DecisionCardInput(

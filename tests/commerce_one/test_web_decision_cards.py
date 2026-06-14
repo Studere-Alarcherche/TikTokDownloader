@@ -102,6 +102,10 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
     assert "K-R08-001" in response.text
     assert "SK-04 数据诊断" in response.text
     assert "命中：曝光、转化率" in response.text
+    assert "判断上下文" in response.text
+    assert "命中主题：数据诊断" in response.text
+    assert "判断原则" in response.text
+    assert "来源底账" in response.text
     assert "/knowledge/SK-04.md" in response.text
     assert '<section class="section basis">' in response.text
     assert "scale_spend" in response.text
