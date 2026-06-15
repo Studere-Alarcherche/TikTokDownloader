@@ -6,6 +6,7 @@ from commerce_one.core.db import connect, initialize_schema
 from commerce_one.knowledge.local_library import (
     get_knowledge_health,
     list_knowledge_layer_counts,
+    list_recent_knowledge_index_runs,
     sync_local_knowledge,
 )
 from commerce_one.knowledge.retrieval import retrieve_knowledge
@@ -290,6 +291,57 @@ def test_get_knowledge_health_reports_latest_rejected_run(tmp_path):
     assert health.acceptance_passed is False
     assert health.acceptance_passed_count == 0
     assert health.error_message == "missing guard"
+
+
+def test_list_recent_knowledge_index_runs_summarizes_upgrade_history(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        conn.execute(
+            """
+            insert into knowledge_index_runs (
+              id, source_root, source_format, adapter_id, manifest_origin,
+              status, document_count, layer_counts_json, acceptance_json,
+              error_message, created_at, activated_at
+            ) values (
+              'kir_active', '/knowledge/current', 'ai_judgment_yaml_v1',
+              'pdd-ai-judgment-yaml-v1', 'built_in', 'active', 829,
+              '{"guard": 14, "skill": 18}',
+              '{"errors": [], "cases": [{"status": "passed"}, {"status": "passed"}]}',
+              '', '2026-06-15 10:00:00', '2026-06-15 10:01:00'
+            )
+            """
+        )
+        conn.execute(
+            """
+            insert into knowledge_index_runs (
+              id, source_root, source_format, adapter_id, manifest_origin,
+              status, document_count, layer_counts_json, acceptance_json,
+              error_message, created_at
+            ) values (
+              'kir_rejected', '/knowledge/current', 'ai_judgment_yaml_v2',
+              'custom-v2', 'external', 'rejected', 4,
+              '{"router": 2}',
+              '{"errors": ["missing guard"], "cases": [{"status": "not_run"}]}',
+              'missing guard', '2026-06-15 11:00:00'
+            )
+            """
+        )
+        conn.commit()
+
+        runs = list_recent_knowledge_index_runs(
+            conn,
+            source_root="/knowledge/current",
+        )
+
+    assert [run.run_id for run in runs] == ["kir_rejected", "kir_active"]
+    assert runs[0].status == "rejected"
+    assert runs[0].acceptance_passed_count == 0
+    assert runs[0].acceptance_total_count == 1
+    assert runs[0].error_message == "missing guard"
+    assert runs[1].status == "active"
+    assert runs[1].acceptance_passed_count == 2
+    assert runs[1].acceptance_total_count == 2
+    assert runs[1].layer_counts == {"guard": 14, "skill": 18}
 
 
 def test_external_adapter_manifest_maps_renamed_yaml_directory_and_audits_run(

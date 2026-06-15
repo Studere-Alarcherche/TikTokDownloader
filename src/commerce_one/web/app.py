@@ -46,6 +46,7 @@ from commerce_one.knowledge.local_library import (
     LocalKnowledgeSyncResult,
     get_knowledge_health,
     list_knowledge_layer_counts,
+    list_recent_knowledge_index_runs,
     sync_local_knowledge,
 )
 from commerce_one.knowledge.retrieval import retrieve_knowledge, route_problem
@@ -86,6 +87,29 @@ def create_app(
                 if knowledge_health.get("status") in {"active", "rejected"}
                 else {}
             )
+            knowledge_run_history = []
+            knowledge_root = str(knowledge_health.get("root") or "")
+            if knowledge_root:
+                knowledge_run_history = [
+                    {
+                        "run_id": run.run_id,
+                        "source_format": run.source_format,
+                        "adapter_id": run.adapter_id,
+                        "manifest_origin": run.manifest_origin,
+                        "status": run.status,
+                        "document_count": run.document_count,
+                        "layer_counts": run.layer_counts,
+                        "acceptance_passed_count": run.acceptance_passed_count,
+                        "acceptance_total_count": run.acceptance_total_count,
+                        "error_message": run.error_message,
+                        "created_at": run.created_at,
+                        "activated_at": run.activated_at,
+                    }
+                    for run in list_recent_knowledge_index_runs(
+                        conn,
+                        source_root=knowledge_root,
+                    )
+                ]
         return render_decision_cards_page(
             cards,
             knowledge_counts=knowledge_counts,
@@ -93,6 +117,7 @@ def create_app(
             knowledge_source_review_report=knowledge_source_review_report,
             rule_effect_report=rule_effect_report,
             rule_revision_candidates=rule_revision_candidates,
+            knowledge_run_history=knowledge_run_history,
         )
 
     @app.get("/knowledge/search")
@@ -479,12 +504,14 @@ def render_decision_cards_page(
     knowledge_source_review_report: list[Any] | None = None,
     rule_effect_report: list[Any] | None = None,
     rule_revision_candidates: list[Any] | None = None,
+    knowledge_run_history: list[Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
     knowledge_health = knowledge_health or {}
     knowledge_source_review_report = knowledge_source_review_report or []
     rule_effect_report = rule_effect_report or []
     rule_revision_candidates = rule_revision_candidates or []
+    knowledge_run_history = knowledge_run_history or []
     body = "\n".join(_render_card(card) for card in cards)
     if not body:
         body = """<section class="empty">
@@ -1375,6 +1402,7 @@ def render_decision_cards_page(
             rule_revision_candidates,
             knowledge_source_review_report,
             rule_effect_report,
+            knowledge_run_history,
         )
     }
   </main>
@@ -1574,6 +1602,7 @@ def _render_governance_area(
     revision_candidates: list[Any],
     knowledge_source_review_report: list[Any],
     rule_effect_report: list[Any],
+    knowledge_run_history: list[Any],
 ) -> str:
     return f"""<section class="governance" aria-labelledby="governance-title">
   <div class="section-heading">
@@ -1581,6 +1610,7 @@ def _render_governance_area(
     <span class="section-note">检查规则与知识来源，不影响当前判断</span>
   </div>
   {_render_rule_revision_candidates(revision_candidates)}
+  {_render_knowledge_run_history(knowledge_run_history)}
   {_render_knowledge_source_review_report(knowledge_source_review_report)}
   {_render_rule_effect_report(rule_effect_report)}
 </section>"""
@@ -1669,6 +1699,83 @@ def _render_rule_effect_report(rows: list[Any]) -> str:
   <summary>规则回看 <span class="section-note">只读统计，不自动改规则</span></summary>
   <div class="governance-content rule-report">{table}</div>
 </details>"""
+
+
+def _render_knowledge_run_history(rows: list[Any]) -> str:
+    if not rows:
+        table = '<div class="rule-report-empty">暂无知识版本历史。</div>'
+    else:
+        body = "".join(
+            f"""<tr>
+  <td>{_render_knowledge_run_identity(row)}</td>
+  <td>{_knowledge_run_status_label(str(_row_value(row, "status")))}</td>
+  <td class="mono">{_row_value(row, "document_count")}</td>
+  <td>{_render_layer_counts(_row_value(row, "layer_counts"))}</td>
+  <td class="mono">{_render_acceptance_count(row)}</td>
+  <td>{escape(str(_row_value(row, "created_at")))}</td>
+  <td>{escape(str(_row_value(row, "activated_at") or "未启用"))}</td>
+  <td>{escape(str(_row_value(row, "error_message") or ""))}</td>
+</tr>"""
+            for row in rows
+        )
+        table = f"""<table class="rule-report-table">
+  <thead>
+    <tr>
+      <th>运行</th>
+      <th>状态</th>
+      <th>文档</th>
+      <th>层级</th>
+      <th>验收</th>
+      <th>创建时间</th>
+      <th>启用时间</th>
+      <th>错误</th>
+    </tr>
+  </thead>
+  <tbody>{body}</tbody>
+</table>"""
+    return f"""<details class="governance-module">
+  <summary>知识版本历史 <span class="section-note">只读升级账本，不自动回滚</span></summary>
+  <div class="governance-content rule-report">{table}</div>
+</details>"""
+
+
+def _render_knowledge_run_identity(row: Any) -> str:
+    run_id = str(_row_value(row, "run_id"))
+    adapter_id = str(_row_value(row, "adapter_id"))
+    source_format = str(_row_value(row, "source_format"))
+    manifest_origin = {
+        "built_in": "内置 manifest",
+        "external": "外部 manifest",
+    }.get(str(_row_value(row, "manifest_origin")), "未配置")
+    return f"""<div class="rule-note">
+  <span class="rule-note-status mono">{escape(run_id)}</span>
+  <span class="rule-note-text">{escape(adapter_id)}</span>
+  <span class="rule-note-text">{escape(f"{manifest_origin} · {source_format}")}</span>
+</div>"""
+
+
+def _knowledge_run_status_label(status: str) -> str:
+    labels = {
+        "active": "已启用",
+        "candidate": "候选",
+        "rejected": "拒绝",
+    }
+    return escape(labels.get(status, status or "未知"))
+
+
+def _render_layer_counts(layer_counts: object) -> str:
+    if not isinstance(layer_counts, dict) or not layer_counts:
+        return ""
+    return escape(
+        " · ".join(f"{layer} {count}" for layer, count in layer_counts.items())
+    )
+
+
+def _render_acceptance_count(row: Any) -> str:
+    total = int(_row_value(row, "acceptance_total_count") or 0)
+    if not total:
+        return "未配置"
+    return f"{int(_row_value(row, 'acceptance_passed_count') or 0)} / {total}"
 
 
 def _render_knowledge_source_review_report(rows: list[Any]) -> str:

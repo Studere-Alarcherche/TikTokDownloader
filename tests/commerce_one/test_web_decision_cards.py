@@ -349,8 +349,9 @@ def test_governance_reports_use_accessible_native_disclosures(tmp_path):
     assert '<section class="governance" aria-labelledby="governance-title">' in (
         response.text
     )
-    assert response.text.count('<details class="governance-module"') == 3
+    assert response.text.count('<details class="governance-module"') == 4
     assert "<summary>修订候选" in response.text
+    assert "<summary>知识版本历史" in response.text
     assert "<summary>依据回看" in response.text
     assert "<summary>规则回看" in response.text
 
@@ -846,12 +847,61 @@ def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
     assert ">0<" in response.text
     assert "5 / 5" in response.text
     assert "保留案例明细" in response.text
+    assert "知识版本历史" in response.text
+    assert "已启用" in response.text
+    assert "pdd-ai-judgment-yaml-v1" in response.text
     assert "竞品降价叠加提投产后的混合状态" in response.text
     assert "点击率稳定但转化下降时不优先改主图" in response.text
     assert "曝光和花费同步下降不能直接判衰败" in response.text
     assert "点击率下降但转化稳定时不优先改价" in response.text
     assert "亏损有单但变量不清时保持保守" in response.text
     assert response.text.count('class="acceptance-status passed"') == 5
+
+
+def test_home_page_renders_knowledge_index_run_history(tmp_path):
+    page = render_decision_cards_page(
+        [],
+        knowledge_run_history=[
+            {
+                "run_id": "kir_rejected",
+                "source_format": "ai_judgment_yaml_v2",
+                "adapter_id": "custom-v2",
+                "manifest_origin": "external",
+                "status": "rejected",
+                "document_count": 4,
+                "layer_counts": {"router": 2},
+                "acceptance_passed_count": 0,
+                "acceptance_total_count": 5,
+                "error_message": "missing guard",
+                "created_at": "2026-06-15 11:00:00",
+                "activated_at": "",
+            },
+            {
+                "run_id": "kir_active",
+                "source_format": "ai_judgment_yaml_v1",
+                "adapter_id": "pdd-ai-judgment-yaml-v1",
+                "manifest_origin": "built_in",
+                "status": "active",
+                "document_count": 829,
+                "layer_counts": {"guard": 14, "skill": 18},
+                "acceptance_passed_count": 5,
+                "acceptance_total_count": 5,
+                "error_message": "",
+                "created_at": "2026-06-15 10:00:00",
+                "activated_at": "2026-06-15 10:01:00",
+            },
+        ],
+    )
+
+    assert "知识版本历史" in page
+    assert "kir_rejected" in page
+    assert "拒绝" in page
+    assert "missing guard" in page
+    assert "0 / 5" in page
+    assert "kir_active" in page
+    assert "已启用" in page
+    assert "829" in page
+    assert "guard 14 · skill 18" in page
 
 
 def test_home_page_reports_rejected_strict_knowledge_sync(tmp_path):

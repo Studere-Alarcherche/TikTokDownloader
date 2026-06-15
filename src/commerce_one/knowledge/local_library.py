@@ -68,6 +68,23 @@ class KnowledgeHealth:
 
 
 @dataclass(frozen=True)
+class KnowledgeIndexRunSummary:
+    run_id: str
+    source_root: str
+    source_format: str
+    adapter_id: str
+    manifest_origin: str
+    status: str
+    document_count: int
+    layer_counts: dict[str, int]
+    acceptance_passed_count: int
+    acceptance_total_count: int
+    error_message: str
+    created_at: str
+    activated_at: str
+
+
+@dataclass(frozen=True)
 class AcceptanceCaseHealth:
     case_id: str
     title: str
@@ -416,6 +433,74 @@ def get_knowledge_health(
         error_message=row["error_message"],
         source_root=row["source_root"],
         acceptance_cases=acceptance_cases,
+    )
+
+
+def list_recent_knowledge_index_runs(
+    conn: sqlite3.Connection,
+    *,
+    source_root: str,
+    limit: int = 5,
+) -> list[KnowledgeIndexRunSummary]:
+    rows = conn.execute(
+        """
+        select
+          id,
+          source_root,
+          source_format,
+          adapter_id,
+          manifest_origin,
+          status,
+          document_count,
+          layer_counts_json,
+          acceptance_json,
+          error_message,
+          created_at,
+          activated_at
+        from knowledge_index_runs
+        where source_root = ?
+        order by created_at desc, id desc
+        limit ?
+        """,
+        (source_root, limit),
+    ).fetchall()
+    return [_knowledge_run_summary(row) for row in rows]
+
+
+def _knowledge_run_summary(row: sqlite3.Row) -> KnowledgeIndexRunSummary:
+    layer_counts = json.loads(row["layer_counts_json"] or "{}")
+    acceptance = json.loads(row["acceptance_json"] or "{}")
+    cases = acceptance.get("cases", [])
+    errors = acceptance.get("errors", [])
+    passed_count = 0
+    total_count = 0
+    if isinstance(cases, list):
+        total_count = len(cases)
+        passed_count = sum(
+            1
+            for case in cases
+            if isinstance(case, dict) and case.get("status") == "passed"
+        )
+    return KnowledgeIndexRunSummary(
+        run_id=row["id"],
+        source_root=row["source_root"],
+        source_format=row["source_format"],
+        adapter_id=row["adapter_id"],
+        manifest_origin=row["manifest_origin"],
+        status=row["status"],
+        document_count=row["document_count"],
+        layer_counts={
+            str(layer): int(count)
+            for layer, count in layer_counts.items()
+            if isinstance(count, int)
+        },
+        acceptance_passed_count=(
+            passed_count if not (isinstance(errors, list) and errors) else 0
+        ),
+        acceptance_total_count=total_count,
+        error_message=row["error_message"],
+        created_at=row["created_at"],
+        activated_at=row["activated_at"] or "",
     )
 
 
