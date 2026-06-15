@@ -23,6 +23,11 @@ KNOWLEDGE_SOURCE_REVIEW_STATUSES = {
     "possibly_outdated",
     "revision_candidate",
 }
+CASE_UNIT_REVIEW_STATUSES = {
+    "deferred",
+    "reviewed",
+    "knowledge_candidate",
+}
 
 
 @dataclass(frozen=True)
@@ -116,6 +121,22 @@ class RuleCandidateProcessing:
     id: str
     rule_id: str
     processing_status: str
+    note: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class CaseUnitReviewNoteInput:
+    case_id: str
+    review_status: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class CaseUnitReviewNote:
+    id: str
+    case_id: str
+    review_status: str
     note: str
     created_at: str
 
@@ -509,6 +530,75 @@ def list_latest_rule_candidate_processing(
             id=row["id"],
             rule_id=rule_id,
             processing_status=row["processing_status"],
+            note=row["note"],
+            created_at=row["created_at"],
+        )
+    return latest
+
+
+def save_case_unit_review_note(
+    conn: sqlite3.Connection, note_input: CaseUnitReviewNoteInput
+) -> str:
+    case_id = note_input.case_id.strip()
+    if not case_id:
+        raise ValueError("case id is required")
+    if note_input.review_status not in CASE_UNIT_REVIEW_STATUSES:
+        raise ValueError(
+            f"unsupported case unit review status: {note_input.review_status}"
+        )
+
+    note_id = f"cur_{uuid4().hex}"
+    conn.execute(
+        """
+        insert into case_unit_review_notes (
+          id,
+          case_id,
+          review_status,
+          note
+        ) values (?, ?, ?, ?)
+        """,
+        (
+            note_id,
+            case_id,
+            note_input.review_status,
+            note_input.note.strip(),
+        ),
+    )
+    conn.commit()
+    return note_id
+
+
+def list_latest_case_unit_review_notes(
+    conn: sqlite3.Connection, case_ids: list[str]
+) -> dict[str, CaseUnitReviewNote]:
+    clean_case_ids = [case_id.strip() for case_id in case_ids if case_id.strip()]
+    if not clean_case_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in clean_case_ids)
+    rows = conn.execute(
+        f"""
+        select
+          id,
+          case_id,
+          review_status,
+          note,
+          created_at
+        from case_unit_review_notes
+        where case_id in ({placeholders})
+        order by created_at desc, rowid desc
+        """,
+        clean_case_ids,
+    ).fetchall()
+
+    latest: dict[str, CaseUnitReviewNote] = {}
+    for row in rows:
+        case_id = row["case_id"]
+        if case_id in latest:
+            continue
+        latest[case_id] = CaseUnitReviewNote(
+            id=row["id"],
+            case_id=case_id,
+            review_status=row["review_status"],
             note=row["note"],
             created_at=row["created_at"],
         )

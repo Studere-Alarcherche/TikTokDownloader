@@ -27,10 +27,12 @@ from commerce_one.judgment.decision_card import (
     save_decision_card,
 )
 from commerce_one.judgment.decision_review import (
+    CaseUnitReviewNoteInput,
     DecisionReviewInput,
     KnowledgeSourceReviewNoteInput,
     RuleCandidateProcessingInput,
     RuleReviewNoteInput,
+    list_latest_case_unit_review_notes,
     list_latest_decision_reviews,
     list_latest_knowledge_source_review_notes,
     list_latest_rule_candidate_processing,
@@ -38,6 +40,7 @@ from commerce_one.judgment.decision_review import (
     list_knowledge_source_review_report,
     list_rule_effect_report,
     list_rule_revision_candidates,
+    save_case_unit_review_note,
     save_rule_candidate_processing,
     save_knowledge_source_review_note,
     save_rule_review_note,
@@ -91,6 +94,9 @@ def create_app(
                 conn, rule_revision_candidates
             )
             latest_case_unit = get_latest_case_unit(conn)
+            case_unit_candidates = attach_latest_case_unit_review_notes(
+                conn, list_recent_case_units(conn)
+            )
             knowledge_counts = (
                 list_knowledge_layer_counts(conn)
                 if knowledge_health.get("status") in {"active", "rejected"}
@@ -129,6 +135,7 @@ def create_app(
             knowledge_run_history=knowledge_run_history,
             context_preview=context_preview,
             latest_case_unit=latest_case_unit,
+            case_unit_candidates=case_unit_candidates,
         )
 
     @app.get("/", response_class=HTMLResponse)
@@ -147,6 +154,24 @@ def create_app(
             initialize_schema(conn)
             case_unit = _build_case_unit_from_form(conn, form)
             save_case_unit(conn, case_unit)
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/case-units/{case_id}/review-notes")
+    async def create_case_unit_review_note(
+        case_id: str, request: Request
+    ) -> RedirectResponse:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        note_input = CaseUnitReviewNoteInput(
+            case_id=case_id,
+            review_status=_form_value(form, "review_status"),
+            note=_form_value(form, "note"),
+        )
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            try:
+                save_case_unit_review_note(conn, note_input)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         return RedirectResponse("/", status_code=303)
 
     @app.get("/knowledge/search")
@@ -525,6 +550,68 @@ def attach_latest_rule_candidate_processing(
     return view_rows
 
 
+def list_recent_case_units(
+    conn: sqlite3.Connection, *, limit: int = 8
+) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        select
+          case_id,
+          artifact_id,
+          packet_id,
+          problem,
+          facts_json,
+          decision,
+          action_taken,
+          outcome_label,
+          lesson,
+          source_refs_json,
+          created_at
+        from case_units
+        order by created_at desc, rowid desc
+        limit ?
+        """,
+        (limit,),
+    ).fetchall()
+    return [
+        {
+            "case_id": row["case_id"],
+            "artifact_id": row["artifact_id"],
+            "packet_id": row["packet_id"],
+            "problem": row["problem"],
+            "facts": json.loads(row["facts_json"]),
+            "decision": row["decision"],
+            "action_taken": row["action_taken"],
+            "outcome_label": row["outcome_label"],
+            "lesson": row["lesson"],
+            "source_refs": json.loads(row["source_refs_json"]),
+            "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+
+
+def attach_latest_case_unit_review_notes(
+    conn: sqlite3.Connection, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    latest_notes = list_latest_case_unit_review_notes(
+        conn, [str(row.get("case_id", "")) for row in rows]
+    )
+    view_rows: list[dict[str, Any]] = []
+    for row in rows:
+        view_row = dict(row)
+        latest_note = latest_notes.get(str(row.get("case_id", "")))
+        view_row["latest_review_note"] = None
+        if latest_note is not None:
+            view_row["latest_review_note"] = {
+                "review_status": latest_note.review_status,
+                "note": latest_note.note,
+                "created_at": latest_note.created_at,
+            }
+        view_rows.append(view_row)
+    return view_rows
+
+
 def render_decision_cards_page(
     cards: list[dict[str, Any]],
     *,
@@ -536,6 +623,7 @@ def render_decision_cards_page(
     knowledge_run_history: list[Any] | None = None,
     context_preview: dict[str, Any] | None = None,
     latest_case_unit: dict[str, Any] | None = None,
+    case_unit_candidates: list[Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
     knowledge_health = knowledge_health or {}
@@ -543,6 +631,7 @@ def render_decision_cards_page(
     rule_effect_report = rule_effect_report or []
     rule_revision_candidates = rule_revision_candidates or []
     knowledge_run_history = knowledge_run_history or []
+    case_unit_candidates = case_unit_candidates or []
     body = "\n".join(_render_card(card) for card in cards)
     if not body:
         body = """<section class="empty">
@@ -1646,6 +1735,7 @@ def render_decision_cards_page(
     </section>
     {
         _render_governance_area(
+            case_unit_candidates,
             rule_revision_candidates,
             knowledge_source_review_report,
             rule_effect_report,
@@ -2141,6 +2231,7 @@ def _render_intake_form() -> str:
 
 
 def _render_governance_area(
+    case_unit_candidates: list[Any],
     revision_candidates: list[Any],
     knowledge_source_review_report: list[Any],
     rule_effect_report: list[Any],
@@ -2151,11 +2242,58 @@ def _render_governance_area(
     <h2 id="governance-title">治理与复盘</h2>
     <span class="section-note">检查规则与知识来源，不影响当前判断</span>
   </div>
+  {_render_case_unit_candidates(case_unit_candidates)}
   {_render_rule_revision_candidates(revision_candidates)}
   {_render_knowledge_run_history(knowledge_run_history)}
   {_render_knowledge_source_review_report(knowledge_source_review_report)}
   {_render_rule_effect_report(rule_effect_report)}
 </section>"""
+
+
+def _render_case_unit_candidates(rows: list[Any]) -> str:
+    if not rows:
+        table = '<div class="revision-candidates-empty">暂无 Case Unit 候选。</div>'
+    else:
+        body = "".join(
+            f"""<tr>
+  <td>{_render_case_unit_identity(row)}</td>
+  <td>{escape(str(_row_value(row, "action_taken")))}</td>
+  <td>{escape(str(_row_value(row, "lesson")))}</td>
+  <td>{_render_latest_case_unit_review_note(_row_value(row, "latest_review_note"))}</td>
+  <td>{_render_case_unit_review_note_form(str(_row_value(row, "case_id")))}</td>
+</tr>"""
+            for row in rows
+        )
+        table = f"""<table class="rule-report-table">
+  <thead>
+    <tr>
+      <th>案例</th>
+      <th>动作</th>
+      <th>经验</th>
+      <th>治理状态</th>
+      <th>记录</th>
+    </tr>
+  </thead>
+  <tbody>{body}</tbody>
+</table>"""
+    open_attribute = " open" if rows else ""
+    return f"""<details class="governance-module"{open_attribute}>
+  <summary>Case Unit 候选 <span class="section-note">经验候选，不自动进入知识库</span></summary>
+  <div class="governance-content revision-candidates">{table}</div>
+</details>"""
+
+
+def _render_case_unit_identity(row: Any) -> str:
+    case_id = str(_row_value(row, "case_id"))
+    problem = str(_row_value(row, "problem"))
+    created_at = str(_row_value(row, "created_at"))
+    source_refs = _row_value(row, "source_refs") or []
+    return f"""<div class="rule-note">
+  <span class="rule-note-status mono">{escape(case_id)}</span>
+  <span class="rule-note-text">{escape(problem)}</span>
+  <span class="rule-note-text">{escape(created_at)}</span>
+  <span class="rule-note-text">{escape(" / ".join(str(item) for item in source_refs))}</span>
+</div>"""
 
 
 def _render_rule_revision_candidates(rows: list[Any]) -> str:
@@ -2411,6 +2549,40 @@ def _knowledge_source_note_status_label(status: str) -> str:
         "revision_candidate": "候选修订",
     }
     return labels.get(status, "继续使用")
+
+
+def _render_latest_case_unit_review_note(latest_note: object) -> str:
+    if not isinstance(latest_note, dict):
+        return '<div class="rule-note"><span class="rule-note-text">暂无治理记录</span></div>'
+    status = _case_unit_review_status_label(str(latest_note.get("review_status", "")))
+    note = escape(str(latest_note.get("note", "")))
+    note_line = f'<span class="rule-note-text">治理记录：{note}</span>' if note else ""
+    return f"""<div class="rule-note">
+  <span class="rule-note-status">治理状态：{escape(status)}</span>
+  {note_line}
+</div>"""
+
+
+def _render_case_unit_review_note_form(case_id: str) -> str:
+    escaped_case_id = escape(case_id)
+    return f"""<form class="rule-note-form" method="post" action="/case-units/{escaped_case_id}/review-notes">
+  <select name="review_status" aria-label="Case Unit 治理状态">
+    <option value="deferred">暂缓</option>
+    <option value="reviewed">已复盘</option>
+    <option value="knowledge_candidate">知识候选</option>
+  </select>
+  <input name="note" placeholder="治理备注">
+  <button type="submit">记录状态</button>
+</form>"""
+
+
+def _case_unit_review_status_label(status: str) -> str:
+    labels = {
+        "deferred": "暂缓",
+        "reviewed": "已复盘",
+        "knowledge_candidate": "知识候选",
+    }
+    return labels.get(status, "暂缓")
 
 
 def _row_value(row: Any, key: str) -> Any:

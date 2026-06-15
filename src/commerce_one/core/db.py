@@ -228,6 +228,16 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           artifact_payload_json text not null default '{}',
           created_at text not null default current_timestamp
         );
+
+        create table if not exists case_unit_review_notes (
+          id text primary key,
+          case_id text not null,
+          review_status text not null check (
+            review_status in ('deferred', 'reviewed', 'knowledge_candidate')
+          ),
+          note text not null default '',
+          created_at text not null default current_timestamp
+        );
         """
     )
     _migrate_knowledge_documents(conn)

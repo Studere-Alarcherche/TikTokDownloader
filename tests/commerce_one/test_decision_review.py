@@ -2,10 +2,12 @@ import pytest
 
 from commerce_one.core.db import connect, initialize_schema
 from commerce_one.judgment.decision_review import (
+    CaseUnitReviewNoteInput,
     DecisionReviewInput,
     KnowledgeSourceReviewNoteInput,
     RuleCandidateProcessingInput,
     RuleReviewNoteInput,
+    list_latest_case_unit_review_notes,
     list_latest_decision_reviews,
     list_latest_knowledge_source_review_notes,
     list_latest_rule_candidate_processing,
@@ -14,6 +16,7 @@ from commerce_one.judgment.decision_review import (
     list_rule_effect_report,
     list_rule_revision_candidates,
     save_knowledge_source_review_note,
+    save_case_unit_review_note,
     save_rule_candidate_processing,
     save_rule_review_note,
     save_decision_review,
@@ -57,6 +60,7 @@ def test_initialize_schema_creates_decision_reviews_table(tmp_path):
     assert "knowledge_source_review_notes" in {row["name"] for row in rows}
     assert "rule_review_notes" in {row["name"] for row in rows}
     assert "rule_candidate_processing" in {row["name"] for row in rows}
+    assert "case_unit_review_notes" in {row["name"] for row in rows}
 
 
 def test_reviews_are_append_only_and_latest_review_is_selected(tmp_path):
@@ -563,5 +567,48 @@ def test_rule_candidate_processing_rejects_empty_rule_id(tmp_path):
                     rule_id=" ",
                     processing_status="reviewed",
                     note="已复盘",
+                ),
+            )
+
+
+def test_case_unit_review_notes_are_append_only_and_latest_is_selected(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        first_id = save_case_unit_review_note(
+            conn,
+            CaseUnitReviewNoteInput(
+                case_id="CASE-WEB-001",
+                review_status="deferred",
+                note="先观察 48 小时",
+            ),
+        )
+        second_id = save_case_unit_review_note(
+            conn,
+            CaseUnitReviewNoteInput(
+                case_id="CASE-WEB-001",
+                review_status="knowledge_candidate",
+                note="可以整理成知识候选，但不能自动入库",
+            ),
+        )
+        latest = list_latest_case_unit_review_notes(conn, ["CASE-WEB-001"])
+
+    assert first_id.startswith("cur_")
+    assert second_id.startswith("cur_")
+    assert first_id != second_id
+    assert latest["CASE-WEB-001"].review_status == "knowledge_candidate"
+    assert latest["CASE-WEB-001"].note == "可以整理成知识候选，但不能自动入库"
+
+
+def test_case_unit_review_notes_reject_invalid_status(tmp_path):
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+
+        with pytest.raises(ValueError, match="unsupported case unit review status"):
+            save_case_unit_review_note(
+                conn,
+                CaseUnitReviewNoteInput(
+                    case_id="CASE-WEB-001",
+                    review_status="auto_promote_to_knowledge",
+                    note="不能自动写入知识库",
                 ),
             )

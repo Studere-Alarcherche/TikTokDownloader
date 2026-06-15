@@ -9,10 +9,12 @@ from commerce_one.judgment.decision_card import (
     save_decision_card,
 )
 from commerce_one.judgment.decision_review import (
+    CaseUnitReviewNoteInput,
     DecisionReviewInput,
     KnowledgeSourceReviewNoteInput,
     RuleCandidateProcessingInput,
     RuleReviewNoteInput,
+    save_case_unit_review_note,
     save_knowledge_source_review_note,
     save_rule_candidate_processing,
     save_rule_review_note,
@@ -434,7 +436,8 @@ def test_governance_reports_use_accessible_native_disclosures(tmp_path):
     assert '<section class="governance" aria-labelledby="governance-title">' in (
         response.text
     )
-    assert response.text.count('<details class="governance-module"') == 4
+    assert response.text.count('<details class="governance-module"') == 5
+    assert "<summary>Case Unit 候选" in response.text
     assert "<summary>修订候选" in response.text
     assert "<summary>知识版本历史" in response.text
     assert "<summary>依据回看" in response.text
@@ -870,6 +873,85 @@ def test_post_rule_candidate_processing_rejects_invalid_input(tmp_path):
     response = TestClient(create_app(db_path)).post(
         "/rules/D-04/candidate-processing",
         data={"processing_status": "auto_rewrite"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_home_page_renders_case_unit_governance_queue(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    client = TestClient(create_app(db_path))
+    client.post(
+        "/case-units",
+        data={
+            "material_text": "近3天曝光下降，点击率稳定，转化率下降。",
+            "question": "这条链接要不要继续烧？",
+            "action_taken": "先补利润和 SKU 成交结构，今天不放量。",
+            "lesson": "证据不足时只做补证据动作。",
+            "outcome_label": "review_pending",
+        },
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_case_unit_review_note(
+            conn,
+            CaseUnitReviewNoteInput(
+                case_id="CASE-WEB-001",
+                review_status="knowledge_candidate",
+                note="可以整理成知识候选",
+            ),
+        )
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "Case Unit 候选" in response.text
+    assert "CASE-WEB-001" in response.text
+    assert "判断这条链接当前是否可以继续投入。" in response.text
+    assert "证据不足时只做补证据动作。" in response.text
+    assert "治理状态：知识候选" in response.text
+    assert "可以整理成知识候选" in response.text
+    assert 'action="/case-units/CASE-WEB-001/review-notes"' in response.text
+
+
+def test_post_case_unit_review_note_appends_and_renders_latest_status(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    client = TestClient(create_app(db_path))
+    client.post(
+        "/case-units",
+        data={
+            "material_text": "近3天曝光下降，点击率稳定，转化率下降。",
+            "question": "这条链接要不要继续烧？",
+            "action_taken": "先补利润和 SKU 成交结构，今天不放量。",
+            "lesson": "证据不足时只做补证据动作。",
+            "outcome_label": "review_pending",
+        },
+    )
+
+    response = client.post(
+        "/case-units/CASE-WEB-001/review-notes",
+        data={
+            "review_status": "reviewed",
+            "note": "已经复盘，暂不进入正式知识库",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    home = client.get("/")
+    assert "治理状态：已复盘" in home.text
+    assert "已经复盘，暂不进入正式知识库" in home.text
+
+
+def test_post_case_unit_review_note_rejects_invalid_status(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).post(
+        "/case-units/CASE-WEB-001/review-notes",
+        data={"review_status": "auto_promote_to_knowledge"},
     )
 
     assert response.status_code == 400
