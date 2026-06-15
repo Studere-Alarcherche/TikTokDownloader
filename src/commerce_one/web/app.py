@@ -142,6 +142,10 @@ def create_app(
     def home() -> str:
         return _home_page()
 
+    @app.get("/context-packets")
+    def context_packets_entry() -> RedirectResponse:
+        return RedirectResponse("/#context-artifact-shell")
+
     @app.post("/context-packets", response_class=HTMLResponse)
     async def preview_context_packet(request: Request) -> str:
         form = parse_qs((await request.body()).decode("utf-8"))
@@ -658,18 +662,19 @@ def render_decision_cards_page(
   <style>
     :root {{
       color-scheme: light;
-      --surface: #f4f6f8;
+      --surface: #ffffff;
       --panel: #ffffff;
-      --panel-subtle: #f8fafb;
-      --line: #dfe3e8;
-      --line-strong: #c7cdd4;
-      --text: #17202a;
-      --muted: #66717f;
+      --panel-subtle: #f7f7f8;
+      --line: #d8dde3;
+      --line-strong: #17202a;
+      --text: #111827;
+      --muted: #5f6b7a;
+      --accent: #002fa7;
       --signal: #14804a;
       --signal-bg: #e7f6ed;
       --risk: #c5352b;
       --risk-bg: #fff0ee;
-      --focus: #246bfd;
+      --focus: #002fa7;
     }}
     * {{
       box-sizing: border-box;
@@ -679,7 +684,11 @@ def render_decision_cards_page(
     }}
     body {{
       margin: 0;
-      background: var(--surface);
+      background:
+        linear-gradient(90deg, rgba(17, 24, 39, .035) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(17, 24, 39, .035) 1px, transparent 1px),
+        var(--surface);
+      background-size: 56px 56px;
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
         "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -688,9 +697,9 @@ def render_decision_cards_page(
       text-rendering: optimizeLegibility;
     }}
     main {{
-      max-width: 1280px;
+      max-width: 1180px;
       margin: 0 auto;
-      padding: 28px 24px 64px;
+      padding: 24px 24px 64px;
     }}
     .mono {{
       font-family: "SFMono-Regular", Menlo, Consolas, monospace;
@@ -701,7 +710,9 @@ def render_decision_cards_page(
       grid-template-columns: 1fr auto;
       gap: 24px;
       align-items: center;
-      margin-bottom: 24px;
+      margin-bottom: 18px;
+      border-bottom: 2px solid var(--line-strong);
+      padding-bottom: 18px;
     }}
     .brand {{
       display: flex;
@@ -716,8 +727,8 @@ def render_decision_cards_page(
     }}
     h1 {{
       margin: 0;
-      font-size: 24px;
-      line-height: 32px;
+      font-size: clamp(28px, 4vw, 48px);
+      line-height: 1.04;
       font-weight: 600;
       letter-spacing: 0;
     }}
@@ -730,7 +741,7 @@ def render_decision_cards_page(
     .knowledge-health {{
       display: grid;
       grid-template-columns: minmax(260px, 1.7fr) repeat(5, minmax(100px, .7fr));
-      margin-bottom: 24px;
+      margin-bottom: 16px;
       border: 1px solid var(--line);
       border-radius: 4px;
       background: var(--panel);
@@ -831,8 +842,8 @@ def render_decision_cards_page(
       display: grid;
       grid-template-columns: minmax(180px, .9fr) repeat(3, minmax(0, 1fr)) minmax(220px, 1.1fr);
       gap: 1px;
-      margin-bottom: 24px;
-      border: 1px solid var(--line);
+      margin-bottom: 12px;
+      border: 2px solid var(--line-strong);
       border-radius: 4px;
       background: var(--line);
       overflow: hidden;
@@ -864,10 +875,10 @@ def render_decision_cards_page(
     }}
     .feature-entry {{
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 1px;
-      margin-bottom: 24px;
-      border: 1px solid var(--line);
+      margin-bottom: 16px;
+      border: 2px solid var(--line-strong);
       border-radius: 4px;
       background: var(--line);
       overflow: hidden;
@@ -876,12 +887,13 @@ def render_decision_cards_page(
       display: grid;
       gap: 6px;
       min-width: 0;
-      padding: 14px;
+      padding: 16px 14px;
       background: var(--panel);
       color: var(--text);
       text-decoration: none;
     }}
     .feature-link:hover {{
+      color: var(--accent);
       background: var(--panel-subtle);
     }}
     .feature-title {{
@@ -900,7 +912,7 @@ def render_decision_cards_page(
     .usage-guide {{
       display: grid;
       gap: 14px;
-      margin-bottom: 24px;
+      margin-bottom: 16px;
       border: 1px solid var(--line);
       border-radius: 4px;
       background: var(--panel);
@@ -930,11 +942,12 @@ def render_decision_cards_page(
     .context-shell {{
       display: grid;
       gap: 16px;
-      margin-bottom: 24px;
-      border: 1px solid var(--line);
+      margin-bottom: 16px;
+      scroll-margin-top: 24px;
+      border: 2px solid var(--line-strong);
       border-radius: 4px;
       background: var(--panel);
-      padding: 18px 20px;
+      padding: 20px;
     }}
     .context-form {{
       display: grid;
@@ -1264,8 +1277,8 @@ def render_decision_cards_page(
       width: auto;
       min-height: 36px;
       color: #ffffff;
-      background: var(--signal);
-      border-color: var(--signal);
+      background: var(--accent);
+      border-color: var(--accent);
       font-weight: 600;
       cursor: pointer;
     }}
@@ -1726,8 +1739,8 @@ def render_decision_cards_page(
     {acceptance_ledger}
     {operating_entry}
     {feature_entry}
-    {usage_guide}
     {context_shell}
+    {usage_guide}
     {_render_intake_form()}
     {daily_status}
     <section id="decision-cards" class="cards" aria-label="经营判断结果">
@@ -2736,6 +2749,11 @@ def _render_feature_entry(cards: list[dict[str, Any]]) -> str:
         1 for card in cards if not isinstance(card.get("latest_review"), dict)
     )
     items = (
+        (
+            "#context-artifact-shell",
+            "开放输入",
+            "粘贴材料和问题，先澄清，再生成上下文预览。",
+        ),
         (
             "#usage-guide",
             "使用手册",

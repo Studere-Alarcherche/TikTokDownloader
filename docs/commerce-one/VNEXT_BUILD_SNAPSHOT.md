@@ -2,16 +2,16 @@
 
 ## 最终愿景
 
-做一个本地运行的极简经营总控台，前端只给你“现在该做什么”，后台连接数据、知识、计算、采集、回看和验收系统。
+做一个 Chat-first 的本地经营判断系统：用户只需要丢材料、说目标、确认结果；AI 负责读材料、拆意图、澄清、输出、归档和进化。
 
 ## 当前成果
 
-Context-to-Artifact vNext 已把原来的固定判断工作台升级为一条可审计编译链：
+Context-to-Artifact vNext 已把原来的固定判断工作台升级为一条可审计编译链。节点 51 之后，默认入口从复杂前端收回到 Chat-first：
 
 ```text
-Raw Material
+Chat Material
   -> Material Card -> Context Packet -> Canonical Artifact
-  -> Confirmation -> Case Unit -> Case Unit 候选
+  -> PPT式成品 -> Confirmation -> Case Unit -> Case Unit 候选
 ```
 
 这条链的目的不是做另一个数据分析 App，而是把临时材料、表格摘要、截图文字、复盘备注和开放问题压缩成可确认、可回看、可治理的经营判断材料。
@@ -29,6 +29,7 @@ Raw Material
 - 节点 48：Case Unit Web Confirmation。
 - 节点 49：Case Unit Governance Queue。
 - 节点 50：vNext Build Snapshot。
+- 节点 51：Chat-first Intake Protocol。
 
 ## 入口
 
@@ -37,6 +38,7 @@ Raw Material
 - 日常手册：`docs/commerce-one/DAILY_RUNBOOK.md`
 - 当前状态：`docs/commerce-one/STATUS.md`
 - vNext 设计：`docs/commerce-one/CONTEXT_TO_ARTIFACT_VNEXT.md`
+- Chat-first 协议：`docs/commerce-one/CHAT_FIRST_INTAKE_PROTOCOL.md`
 
 ## 事实源
 
@@ -56,12 +58,14 @@ SQLite 是事实源。HTML、OpenDesign、Markdown 和页面卡片都只是投�
 
 ## 临时材料怎么走
 
-1. 用户把材料和问题放进“开放输入”。
-2. 系统先生成 `Material Card -> Context Packet -> Canonical Artifact` 预览。
-3. 澄清不足时只显示澄清提示，不生成成品。
-4. 用户确认后才写入 `case_units`。
-5. Case Unit 候选可被标记为暂缓、已复盘或知识候选。
-6. Case Unit 不自动进入正式知识库。
+1. 用户直接把材料丢给 AI。
+2. AI 读取 `query-intake.yaml`，先拆意图、症状、请求动作、周期、阶段、指标和缺口。
+3. 必要时最多 5 层澄清。
+4. 信息足够后生成 canonical artifact。
+5. 给用户看的结果优先是 PPT式成品，而不是长网页。
+6. 用户确认后才写入 `case_units`。
+7. Case Unit 候选可被标记为暂缓、已复盘或知识候选。
+8. Case Unit 不自动进入正式知识库。
 
 ## 禁止项
 
@@ -70,6 +74,7 @@ SQLite 是事实源。HTML、OpenDesign、Markdown 和页面卡片都只是投�
 - 不绕过登录或验证码。
 - 不让前端成为事实源。
 - 不让 OpenDesign 参与判断逻辑。
+- 不让用户承担知识库分类、Skills 复用、数据存储和文件整理。
 - 不把未确认输出写入正式知识库。
 - 不让 Case Unit 自动进入正式知识库。
 - 不让新知识直接污染 active 索引。

@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-当前节点：`Context-to-Artifact vNext Build Snapshot 完成`
+当前节点：`Chat-first Intake Protocol 完成`
 
-上一节点：`Case Unit Governance Queue 完成`
+上一节点：`Context-to-Artifact vNext Build Snapshot 完成`
 
 整体 MVP 进度：`100%`
 
@@ -22,7 +22,7 @@ Context-to-Artifact vNext 进度：`100%`
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 166 passed
+# 167 passed
 ```
 
 ## vNext 当前方向
@@ -45,6 +45,14 @@ vNext 已完成节点：
 - 节点 48：Case Unit Web Confirmation。
 - 节点 49：Case Unit Governance Queue。
 - 节点 50：vNext Build Snapshot。
+- 节点 51：Chat-first Intake Protocol。
+
+当前方向修正：
+
+- 用户入口回到 Chat-first：用户只需要丢材料、说目标、回答必要澄清和确认结果。
+- AI 后台负责读取 `query-intake.yaml`、拆意图、路由 skill、套 guard、生成成品、归档候选。
+- 前端只保留薄壳：状态、投影、待确认、待回看和治理队列。
+- 给用户看的输出优先采用 PPT式成品，而不是长网页。
 
 ## 已完成
 

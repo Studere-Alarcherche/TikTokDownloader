@@ -223,14 +223,30 @@ def test_home_page_separates_single_page_features_at_entry(tmp_path):
     )
 
     assert "单页工作台" in page
+    assert "开放输入" in page
     assert "使用手册" in page
     assert "快速诊断" in page
     assert "回看队列" in page
     assert "治理复盘" in page
+    assert 'href="#context-artifact-shell"' in page
     assert 'href="#usage-guide"' in page
     assert 'href="#diagnosis-title"' in page
     assert 'href="#decision-cards"' in page
     assert 'href="#governance-title"' in page
+
+
+def test_get_context_packets_redirects_to_open_input(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).get(
+        "/context-packets",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "/#context-artifact-shell"
 
 
 def test_home_page_renders_compact_usage_manual(tmp_path):
@@ -354,9 +370,9 @@ def test_home_page_uses_chinese_first_workbench_tokens(tmp_path):
     assert '"Hiragino Sans GB"' in response.text
     assert '"SFMono-Regular"' in response.text
     assert "font-size: 14px" in response.text
-    assert (
-        "body {\n      margin: 0;\n      background: var(--surface);" in response.text
-    )
+    assert "--surface: #ffffff;" in response.text
+    assert "background-size: 56px 56px;" in response.text
+    assert "--accent: #002fa7;" in response.text
     assert 'font-family: "IBM Plex Mono"' not in response.text
     assert "暂无依据回看数据。" in response.text
     assert "暂无规则回看数据。" in response.text
