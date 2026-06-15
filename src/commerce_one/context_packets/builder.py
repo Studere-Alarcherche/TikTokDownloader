@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
+from commerce_one.context_packets.clarification import clarify_question
 from commerce_one.intake.material_card import MaterialCard
 
 
@@ -18,6 +19,7 @@ class ContextPacket:
     routing: dict[str, Any]
     governance: dict[str, Any]
     trace: dict[str, Any]
+    clarification: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -31,6 +33,7 @@ class ContextPacket:
             "routing": self.routing,
             "governance": self.governance,
             "trace": self.trace,
+            "clarification": self.clarification,
         }
 
 
@@ -40,40 +43,23 @@ def build_context_packet(
     *,
     packet_id: str,
 ) -> ContextPacket:
-    question_type = _classify_question(question)
-    missing_evidence = _missing_evidence_for(question_type)
+    clarification = clarify_question(question, material_cards=material_cards)
     return ContextPacket(
         packet_id=packet_id,
-        question_type=question_type,
+        question_type=clarification.question_type,
         target_entity="unknown",
-        refined_problem=question.strip(),
+        refined_problem=clarification.refined_problem,
         materials=[card.as_dict() for card in material_cards],
         evidence_summary=_evidence_summary(material_cards),
-        missing_evidence=missing_evidence,
-        routing=_routing_for(question_type),
-        governance=_governance_for(missing_evidence),
+        missing_evidence=clarification.missing_evidence,
+        routing=_routing_for(clarification.question_type),
+        governance=_governance_for(clarification),
         trace={
             "source_refs": [card.source_ref for card in material_cards],
             "material_count": len(material_cards),
         },
+        clarification=clarification.as_dict(),
     )
-
-
-def _classify_question(question: str) -> str:
-    text = question.strip()
-    if any(word in text for word in ("总结", "归纳", "摘要")):
-        return "summarization"
-    if any(word in text for word in ("要不要", "该不该", "能不能", "怎么办")):
-        return "action_judgment"
-    return "diagnosis"
-
-
-def _missing_evidence_for(question_type: str) -> list[str]:
-    if question_type == "action_judgment":
-        return ["利润", "SKU 成交结构", "最近操作记录"]
-    if question_type == "diagnosis":
-        return ["竞品变化", "最近操作记录"]
-    return []
 
 
 def _routing_for(question_type: str) -> dict[str, str]:
@@ -88,12 +74,18 @@ def _routing_for(question_type: str) -> dict[str, str]:
     }
 
 
-def _governance_for(missing_evidence: list[str]) -> dict[str, Any]:
+def _governance_for(clarification: Any) -> dict[str, Any]:
+    missing_evidence = clarification.missing_evidence
+    is_blocked = clarification.is_blocked
     return {
-        "risk_level": "medium" if missing_evidence else "low",
-        "human_approval_required": bool(missing_evidence),
+        "risk_level": "high" if is_blocked else "medium" if missing_evidence else "low",
+        "human_approval_required": is_blocked or bool(missing_evidence),
         "forbidden_outputs": (
-            ["strong_action_without_required_evidence"] if missing_evidence else []
+            ["artifact_generation_before_clarification"]
+            if is_blocked
+            else ["strong_action_without_required_evidence"]
+            if missing_evidence
+            else []
         ),
     }
 

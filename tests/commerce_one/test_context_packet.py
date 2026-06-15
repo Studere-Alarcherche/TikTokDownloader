@@ -30,7 +30,8 @@ def test_build_context_packet_keeps_source_refs_and_materials():
 
     assert packet.packet_id == "CTX-001"
     assert packet.question_type == "action_judgment"
-    assert packet.refined_problem == "这条链接现在要不要动？"
+    assert packet.refined_problem == "判断当前对象是否应该执行动作。"
+    assert packet.clarification["refined_problem"] == "判断当前对象是否应该执行动作。"
     assert packet.materials[0]["material_id"] == "MAT-001"
     assert packet.trace["source_refs"] == ["material:MAT-001"]
     assert packet.routing["primary_artifact"] == "decision_card"
@@ -47,6 +48,21 @@ def test_build_context_packet_marks_missing_evidence_for_action_judgment():
     assert "利润" in packet.missing_evidence
     assert "SKU 成交结构" in packet.missing_evidence
     assert packet.governance["human_approval_required"] is True
+
+
+def test_build_context_packet_exposes_clarification_gate_when_blocked():
+    packet = build_context_packet(
+        "帮我看看",
+        material_cards=[_material_card("MAT-001")],
+        packet_id="CTX-BLOCKED",
+    )
+
+    assert packet.question_type == "clarification_needed"
+    assert packet.clarification["is_blocked"] is True
+    assert len(packet.clarification["prompts"]) == 3
+    assert packet.governance["forbidden_outputs"] == [
+        "artifact_generation_before_clarification"
+    ]
 
 
 def test_build_context_packet_routes_summary_question():
