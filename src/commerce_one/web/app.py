@@ -11,6 +11,12 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from commerce_one.archive.case_unit import (
+    CaseUnitInput,
+    build_case_unit,
+    save_case_unit,
+)
+from commerce_one.archive.confirmation import ArtifactConfirmation
 from commerce_one.artifacts.decision_card_adapter import decision_card_to_artifact
 from commerce_one.context_packets.builder import build_context_packet
 from commerce_one.core.db import connect, initialize_schema
@@ -84,6 +90,7 @@ def create_app(
             rule_revision_candidates = attach_latest_rule_candidate_processing(
                 conn, rule_revision_candidates
             )
+            latest_case_unit = get_latest_case_unit(conn)
             knowledge_counts = (
                 list_knowledge_layer_counts(conn)
                 if knowledge_health.get("status") in {"active", "rejected"}
@@ -121,6 +128,7 @@ def create_app(
             rule_revision_candidates=rule_revision_candidates,
             knowledge_run_history=knowledge_run_history,
             context_preview=context_preview,
+            latest_case_unit=latest_case_unit,
         )
 
     @app.get("/", response_class=HTMLResponse)
@@ -131,6 +139,15 @@ def create_app(
     async def preview_context_packet(request: Request) -> str:
         form = parse_qs((await request.body()).decode("utf-8"))
         return _home_page(_build_context_preview(form))
+
+    @app.post("/case-units")
+    async def confirm_case_unit(request: Request) -> RedirectResponse:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        with connect(app.state.db_path) as conn:
+            initialize_schema(conn)
+            case_unit = _build_case_unit_from_form(conn, form)
+            save_case_unit(conn, case_unit)
+        return RedirectResponse("/", status_code=303)
 
     @app.get("/knowledge/search")
     def knowledge_search(q: str, limit: int = 8) -> dict[str, object]:
@@ -518,6 +535,7 @@ def render_decision_cards_page(
     rule_revision_candidates: list[Any] | None = None,
     knowledge_run_history: list[Any] | None = None,
     context_preview: dict[str, Any] | None = None,
+    latest_case_unit: dict[str, Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
     knowledge_health = knowledge_health or {}
@@ -540,7 +558,7 @@ def render_decision_cards_page(
     operating_entry = _render_operating_entry(knowledge_health, cards)
     feature_entry = _render_feature_entry(cards)
     usage_guide = _render_usage_guide()
-    context_shell = _render_context_artifact_shell(context_preview)
+    context_shell = _render_context_artifact_shell(context_preview, latest_case_unit)
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -1809,18 +1827,122 @@ def _build_context_preview(form: dict[str, list[str]]) -> dict[str, Any]:
             artifact_id="ART-WEB-001",
         ).as_dict()
     return {
+        "material_text": material_text,
+        "question": question,
         "material_cards": [card.as_dict() for card in material_cards],
         "context_packet": packet.as_dict(),
         "artifact": artifact,
     }
 
 
-def _render_context_artifact_shell(context_preview: dict[str, Any] | None) -> str:
+def _build_case_unit_from_form(
+    conn: sqlite3.Connection, form: dict[str, list[str]]
+) -> Any:
+    material_text = _form_value(form, "material_text")
+    question = _form_value(form, "question")
+    source_text = material_text or question
+    material_cards = (
+        [compile_text_material(source_text, material_id="MAT-WEB-001")]
+        if source_text
+        else []
+    )
+    packet = build_context_packet(
+        question,
+        material_cards=material_cards,
+        packet_id="CTX-WEB-001",
+    )
+    if packet.clarification.get("is_blocked"):
+        raise HTTPException(
+            status_code=400,
+            detail="clarification required before creating case unit",
+        )
+    artifact = decision_card_to_artifact(
+        {
+            "refined_problem": packet.refined_problem,
+            "question_type": packet.question_type,
+            "missing_evidence": packet.missing_evidence,
+            "routing": packet.routing,
+            "status": "preview_only",
+        },
+        packet_id=packet.packet_id,
+        source_refs=list(packet.trace.get("source_refs") or []),
+        artifact_id="ART-WEB-001",
+    )
+    confirmation = ArtifactConfirmation(
+        artifact_id=artifact.artifact_id,
+        user_confirmed_problem=True,
+        user_confirmed_answer=True,
+        outcome_label=_form_value(form, "outcome_label") or "review_pending",
+        note=_form_value(form, "note"),
+    )
+    return build_case_unit(
+        CaseUnitInput(
+            case_id=_next_case_id(conn),
+            artifact=artifact,
+            confirmation=confirmation,
+            problem=packet.refined_problem,
+            facts=packet.evidence_summary,
+            decision="已确认进入临时 Case Unit，等待后续回看。",
+            action_taken=_form_value(form, "action_taken"),
+            lesson=_form_value(form, "lesson"),
+        )
+    )
+
+
+def _next_case_id(conn: sqlite3.Connection) -> str:
+    row = conn.execute("select count(*) from case_units").fetchone()
+    return f"CASE-WEB-{int(row[0]) + 1:03d}"
+
+
+def get_latest_case_unit(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    row = conn.execute(
+        """
+        select
+          case_id,
+          artifact_id,
+          packet_id,
+          problem,
+          facts_json,
+          decision,
+          action_taken,
+          outcome_label,
+          lesson,
+          source_refs_json,
+          confirmation_json,
+          created_at
+        from case_units
+        order by created_at desc, rowid desc
+        limit 1
+        """
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "case_id": row["case_id"],
+        "artifact_id": row["artifact_id"],
+        "packet_id": row["packet_id"],
+        "problem": row["problem"],
+        "facts": json.loads(row["facts_json"]),
+        "decision": row["decision"],
+        "action_taken": row["action_taken"],
+        "outcome_label": row["outcome_label"],
+        "lesson": row["lesson"],
+        "source_refs": json.loads(row["source_refs_json"]),
+        "confirmation": json.loads(row["confirmation_json"]),
+        "created_at": row["created_at"],
+    }
+
+
+def _render_context_artifact_shell(
+    context_preview: dict[str, Any] | None,
+    latest_case_unit: dict[str, Any] | None = None,
+) -> str:
     preview_html = (
         _render_context_preview(context_preview)
         if context_preview
         else _render_context_empty_preview()
     )
+    latest_case_html = _render_latest_case_unit(latest_case_unit)
     return f"""<section id="context-artifact-shell" class="context-shell" aria-labelledby="context-artifact-title">
   <div class="section-heading">
     <h2 id="context-artifact-title">开放输入</h2>
@@ -1847,6 +1969,7 @@ def _render_context_artifact_shell(context_preview: dict[str, Any] | None) -> st
     {_context_flow_cell("04", "确认沉淀", "确认后进入 Case Unit")}
   </div>
   {preview_html}
+  {latest_case_html}
 </section>"""
 
 
@@ -1893,6 +2016,11 @@ def _render_context_preview(context_preview: dict[str, Any]) -> str:
     prompt_html = _list(prompts) if prompts else ""
     missing_html = _list(missing) if missing else ""
     forbidden = packet.get("governance", {}).get("forbidden_outputs", [])
+    confirmation_form = (
+        _render_case_unit_confirmation_form(context_preview)
+        if isinstance(artifact, dict) and not blocked
+        else ""
+    )
     return f"""<div class="context-preview" aria-label="上下文预览">
   <div class="context-preview-cell">
     <span class="label">Material Card</span>
@@ -1910,6 +2038,56 @@ def _render_context_preview(context_preview: dict[str, Any]) -> str:
     <span class="label">Canonical Artifact</span>
     <span class="value mono">{artifact_text}</span>
     <span class="basis-meta">{escape(", ".join(str(item) for item in forbidden))}</span>
+  </div>
+</div>
+{confirmation_form}"""
+
+
+def _render_case_unit_confirmation_form(context_preview: dict[str, Any]) -> str:
+    material_text = escape(str(context_preview.get("material_text") or ""), quote=True)
+    question = escape(str(context_preview.get("question") or ""), quote=True)
+    return f"""<form class="context-form" method="post" action="/case-units">
+  <input type="hidden" name="material_text" value="{material_text}">
+  <input type="hidden" name="question" value="{question}">
+  <input type="hidden" name="outcome_label" value="review_pending">
+  <div class="context-form-grid">
+    <label>已采取或准备采取的动作
+      <textarea name="action_taken" placeholder="例如：先补利润和 SKU 结构，今天不放量。"></textarea>
+    </label>
+    <label>沉淀成经验点
+      <textarea name="lesson" placeholder="例如：证据不足时只做补证据动作。"></textarea>
+    </label>
+  </div>
+  <label>确认备注
+    <input name="note" placeholder="例如：用户确认作为临时案例，等待 48 小时回看">
+  </label>
+  <div class="check-row">
+    <button type="submit">确认进入 Case Unit</button>
+    <span class="section-note">只写入 case_units，不写入正式知识库。</span>
+  </div>
+</form>"""
+
+
+def _render_latest_case_unit(latest_case_unit: dict[str, Any] | None) -> str:
+    if not latest_case_unit:
+        return ""
+    facts = latest_case_unit.get("facts") or []
+    source_refs = latest_case_unit.get("source_refs") or []
+    return f"""<div class="context-preview" aria-label="最新 Case Unit">
+  <div class="context-preview-cell">
+    <span class="label">最新 Case Unit</span>
+    <span class="value mono">{escape(str(latest_case_unit.get("case_id", "")))}</span>
+    <span class="basis-meta">{escape(str(latest_case_unit.get("created_at", "")))}</span>
+  </div>
+  <div class="context-preview-cell">
+    <span class="label">问题与动作</span>
+    <span class="value">{escape(str(latest_case_unit.get("problem", "")))}</span>
+    <span class="basis-meta">{escape(str(latest_case_unit.get("action_taken", "")))}</span>
+  </div>
+  <div class="context-preview-cell">
+    <span class="label">经验压缩</span>
+    <span class="value">{escape(str(latest_case_unit.get("lesson", "")))}</span>
+    <span class="basis-meta">{escape(" / ".join(str(item) for item in facts + source_refs))}</span>
   </div>
 </div>"""
 

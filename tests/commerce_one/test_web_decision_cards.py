@@ -1188,6 +1188,70 @@ def test_post_context_packet_preview_blocks_vague_question(tmp_path):
     assert "未生成规范成品" in response.text
 
 
+def test_post_case_unit_confirm_persists_preview_without_writing_knowledge(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    client = TestClient(create_app(db_path))
+
+    response = client.post(
+        "/case-units",
+        data={
+            "material_text": "近3天曝光下降，点击率稳定，转化率下降。",
+            "question": "这条链接要不要继续烧？",
+            "action_taken": "先补利润和 SKU 成交结构，今天不放量。",
+            "lesson": "证据不足时只做补证据动作。",
+            "outcome_label": "review_pending",
+            "note": "用户确认可作为临时案例沉淀",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        case_row = conn.execute("select * from case_units").fetchone()
+        knowledge_count = conn.execute(
+            "select count(*) from knowledge_documents"
+        ).fetchone()[0]
+
+    assert case_row is not None
+    assert case_row["case_id"] == "CASE-WEB-001"
+    assert case_row["artifact_id"] == "ART-WEB-001"
+    assert case_row["problem"] == "判断这条链接当前是否可以继续投入。"
+    assert "今天不放量" in case_row["action_taken"]
+    assert "证据不足" in case_row["lesson"]
+    assert knowledge_count == 0
+
+    home = client.get("/")
+    assert "最新 Case Unit" in home.text
+    assert "CASE-WEB-001" in home.text
+    assert "判断这条链接当前是否可以继续投入。" in home.text
+    assert "证据不足时只做补证据动作。" in home.text
+
+
+def test_post_case_unit_confirm_rejects_blocked_clarification(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    client = TestClient(create_app(db_path))
+
+    response = client.post(
+        "/case-units",
+        data={
+            "material_text": "后台截图里订单下降。",
+            "question": "帮我看看",
+            "action_taken": "先放量",
+            "lesson": "不应该沉淀",
+            "outcome_label": "review_pending",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "clarification required before creating case unit" in response.text
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        case_count = conn.execute("select count(*) from case_units").fetchone()[0]
+    assert case_count == 0
+
+
 def test_post_structured_diagnosis_creates_decision_card(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     knowledge_root = tmp_path / "知识库"
