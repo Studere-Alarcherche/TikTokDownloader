@@ -636,22 +636,35 @@ def render_decision_cards_page(
     rule_revision_candidates = rule_revision_candidates or []
     knowledge_run_history = knowledge_run_history or []
     case_unit_candidates = case_unit_candidates or []
-    body = "\n".join(_render_card(card) for card in cards)
-    if not body:
-        body = """<section class="empty">
-  <strong>先录入一个链接现象。</strong>
-  <span>系统会生成判断、动作、禁止和回看；没有利润、SKU 结构或最近动作时，会先收窄结论。</span>
-</section>"""
-    daily_status = _render_daily_status(cards)
+    header_state = f"行动卡 {len(cards)}" if cards else "等待材料"
+    cards_section = _render_cards_section(cards)
+    daily_status = _render_daily_status(cards) if cards else ""
     knowledge_strip = _render_knowledge_health_strip(
         knowledge_health,
         knowledge_counts,
     )
     acceptance_ledger = _render_acceptance_ledger(knowledge_health)
     workbench_hero = _render_workbench_hero(knowledge_health, cards)
-    feature_entry = _render_feature_entry(cards)
+    show_governance = _should_render_governance(
+        cards,
+        case_unit_candidates,
+        rule_revision_candidates,
+        rule_effect_report,
+    )
+    feature_entry = _render_feature_entry(cards, show_governance=show_governance)
     usage_guide = _render_usage_guide()
     context_shell = _render_context_artifact_shell(context_preview, latest_case_unit)
+    governance_area = (
+        _render_governance_area(
+            case_unit_candidates,
+            rule_revision_candidates,
+            knowledge_source_review_report,
+            rule_effect_report,
+            knowledge_run_history,
+        )
+        if show_governance
+        else ""
+    )
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -978,23 +991,26 @@ def render_decision_cards_page(
       color: var(--risk);
     }}
     .feature-entry {{
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 1px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
       margin-bottom: 16px;
-      border: 2px solid var(--line-strong);
+      border: 1px solid var(--line);
       border-radius: 4px;
-      background: var(--line);
+      background: var(--panel);
+      padding: 6px;
       overflow: hidden;
     }}
     .feature-link {{
       display: grid;
       gap: 6px;
-      min-width: 0;
-      padding: 16px 14px;
+      min-width: 150px;
+      flex: 1 1 150px;
+      padding: 10px 12px;
       background: var(--panel);
       color: var(--text);
       text-decoration: none;
+      border-radius: 3px;
     }}
     .feature-link:hover {{
       color: var(--accent);
@@ -1052,6 +1068,37 @@ def render_decision_cards_page(
       border-radius: 4px;
       background: var(--panel);
       padding: 20px;
+    }}
+    .handoff-board {{
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      border: 1px solid var(--line);
+      background: var(--line);
+      overflow: hidden;
+    }}
+    .handoff-cell {{
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+      padding: 14px;
+      background: var(--panel-subtle);
+    }}
+    .handoff-label {{
+      color: var(--accent);
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 700;
+    }}
+    .handoff-title {{
+      color: var(--text);
+      font-weight: 650;
+    }}
+    .handoff-note {{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+      overflow-wrap: anywhere;
     }}
     .context-form {{
       display: grid;
@@ -1705,6 +1752,7 @@ def render_decision_cards_page(
         grid-template-columns: 1fr 1fr;
       }}
       .hero-path,
+      .handoff-board,
       .feature-entry,
       .usage-steps,
       .context-form-grid,
@@ -1795,6 +1843,7 @@ def render_decision_cards_page(
         grid-template-columns: 1fr;
       }}
       .hero-path,
+      .handoff-board,
       .feature-entry,
       .usage-steps,
       .context-form-grid,
@@ -1805,6 +1854,9 @@ def render_decision_cards_page(
       .identity-grid,
       .metrics-grid {{
         grid-template-columns: 1fr;
+      }}
+      .feature-link {{
+        flex-basis: 100%;
       }}
       .health-cell {{
         padding: 10px 12px;
@@ -1840,7 +1892,7 @@ def render_decision_cards_page(
         <span class="product-name mono">commerce-one</span>
         <h1>经营判断工作台</h1>
       </div>
-      <div class="count mono">行动卡 {len(cards)}</div>
+      <div class="count mono">{header_state}</div>
     </header>
     {workbench_hero}
     {knowledge_strip}
@@ -1850,18 +1902,8 @@ def render_decision_cards_page(
     {usage_guide}
     {_render_intake_form()}
     {daily_status}
-    <section id="decision-cards" class="cards" aria-label="经营判断结果">
-      {body}
-    </section>
-    {
-        _render_governance_area(
-            case_unit_candidates,
-            rule_revision_candidates,
-            knowledge_source_review_report,
-            rule_effect_report,
-            knowledge_run_history,
-        )
-    }
+    {cards_section}
+    {governance_area}
   </main>
 </body>
 </html>"""
@@ -2155,9 +2197,10 @@ def _render_context_artifact_shell(
     latest_case_html = _render_latest_case_unit(latest_case_unit)
     return f"""<section id="context-artifact-shell" class="context-shell" aria-labelledby="context-artifact-title">
   <div class="section-heading">
-    <h2 id="context-artifact-title">开放输入</h2>
-    <span class="section-note">canonical JSON/YAML 先于 HTML/PPT/OpenDesign</span>
+    <h2 id="context-artifact-title">对话交接</h2>
+    <span class="section-note">你只管给真实语境；AI 先澄清，再压缩成可确认结果；canonical JSON/YAML 先于 HTML/PPT/OpenDesign</span>
   </div>
+  {_render_handoff_board()}
   <form class="context-form" method="post" action="/context-packets">
     <div class="context-form-grid">
       <label>材料
@@ -2174,13 +2217,43 @@ def _render_context_artifact_shell(
   </form>
   <div class="context-flow" aria-label="Context-to-Artifact 编译轨">
     {_context_flow_cell("01", "开放输入", "材料先进入 Material Card")}
-    {_context_flow_cell("02", "澄清问题", "阻塞时最多 3 个提示")}
+    {_context_flow_cell("02", "澄清问题", "最多 5 层澄清，证据不够就停")}
     {_context_flow_cell("03", "规范成品", "先生成 canonical artifact")}
     {_context_flow_cell("04", "确认沉淀", "确认后进入 Case Unit")}
   </div>
   {preview_html}
   {latest_case_html}
 </section>"""
+
+
+def _render_handoff_board() -> str:
+    items = (
+        (
+            "你",
+            "给真实语境",
+            "直接在对话里丢数据、截图描述、表格、失败经验和问题，不需要先选分类。",
+        ),
+        (
+            "AI",
+            "澄清并压缩",
+            "最多 5 层澄清；把材料压成 Material Card、Context Packet 和规范成品。",
+        ),
+        (
+            "人工",
+            "确认后沉淀",
+            "你确认有用，才进入 Case Unit；未确认内容不进正式知识库。",
+        ),
+    )
+    cells = []
+    for label, title, note in items:
+        cells.append(
+            f"""<div class="handoff-cell">
+  <span class="handoff-label mono">{escape(label)}</span>
+  <strong class="handoff-title">{escape(title)}</strong>
+  <span class="handoff-note">{escape(note)}</span>
+</div>"""
+        )
+    return f'<div class="handoff-board" aria-label="对话交接">{"".join(cells)}</div>'
 
 
 def _context_flow_cell(step: str, title: str, value: str) -> str:
@@ -2920,11 +2993,13 @@ def _render_operating_entry(
     )
 
 
-def _render_feature_entry(cards: list[dict[str, Any]]) -> str:
+def _render_feature_entry(
+    cards: list[dict[str, Any]], *, show_governance: bool
+) -> str:
     pending_count = sum(
         1 for card in cards if not isinstance(card.get("latest_review"), dict)
     )
-    items = (
+    items = [
         (
             "#context-artifact-shell",
             "开放输入",
@@ -2940,17 +3015,24 @@ def _render_feature_entry(cards: list[dict[str, Any]]) -> str:
             "快速诊断",
             "录入链接现象和关键指标，生成判断卡。",
         ),
-        (
-            "#decision-cards",
-            "回看队列",
-            f"待回看 {pending_count} 张，记录动作后的结果。",
-        ),
-        (
-            "#governance-title",
-            "治理复盘",
-            "查看规则、知识来源和版本历史。",
-        ),
-    )
+    ]
+    if cards:
+        items.append(
+            (
+                "#decision-cards",
+                "回看队列",
+                f"待回看 {pending_count} 张，记录动作后的结果。",
+            )
+        )
+    if show_governance:
+        items.append(
+            (
+                "#governance-title",
+                "治理复盘",
+                "查看规则、知识来源和版本历史。",
+            )
+        )
+    items = tuple(items)
     links = []
     for href, title, meta in items:
         links.append(
@@ -3004,6 +3086,29 @@ def _render_daily_status(cards: list[dict[str, Any]]) -> str:
   <div class="daily-cell"><span>待回看 {pending_count}</span><strong class="mono">{pending_count}</strong></div>
   <div class="daily-cell"><span>已回看 {reviewed_count}</span><strong class="mono">{reviewed_count}</strong></div>
 </section>"""
+
+
+def _render_cards_section(cards: list[dict[str, Any]]) -> str:
+    if not cards:
+        return ""
+    body = "\n".join(_render_card(card) for card in cards)
+    return f"""<section id="decision-cards" class="cards" aria-label="经营判断结果">
+  {body}
+</section>"""
+
+
+def _should_render_governance(
+    cards: list[dict[str, Any]],
+    case_unit_candidates: list[Any],
+    rule_revision_candidates: list[Any],
+    rule_effect_report: list[Any],
+) -> bool:
+    return bool(
+        cards
+        or case_unit_candidates
+        or rule_revision_candidates
+        or rule_effect_report
+    )
 
 
 def _review_state(card: dict[str, Any]) -> dict[str, str]:

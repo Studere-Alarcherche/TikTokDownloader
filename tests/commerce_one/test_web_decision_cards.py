@@ -184,11 +184,13 @@ def test_home_page_empty_state_guides_first_diagnosis(tmp_path):
     response = TestClient(create_app(db_path)).get("/")
 
     assert response.status_code == 200
-    assert "最近判断 0" in response.text
-    assert "待回看 0" in response.text
-    assert "已回看 0" in response.text
-    assert "先录入一个链接现象" in response.text
-    assert "系统会生成判断、动作、禁止和回看" in response.text
+    assert "等待材料" in response.text
+    assert "把材料丢进来" in response.text
+    assert "对话交接" in response.text
+    assert "最近判断 0" not in response.text
+    assert "待回看 0" not in response.text
+    assert "已回看 0" not in response.text
+    assert "当前判断" not in response.text
     assert "暂无 decision cards" not in response.text
 
 
@@ -226,13 +228,13 @@ def test_home_page_separates_single_page_features_at_entry(tmp_path):
     assert "开放输入" in page
     assert "使用手册" in page
     assert "快速诊断" in page
-    assert "回看队列" in page
-    assert "治理复盘" in page
+    assert "回看队列" not in page
+    assert "治理复盘" not in page
     assert 'href="#context-artifact-shell"' in page
     assert 'href="#usage-guide"' in page
     assert 'href="#diagnosis-title"' in page
-    assert 'href="#decision-cards"' in page
-    assert 'href="#governance-title"' in page
+    assert 'href="#decision-cards"' not in page
+    assert 'href="#governance-title"' not in page
 
 
 def test_home_page_renders_ppt_style_chat_first_hero(tmp_path):
@@ -393,13 +395,13 @@ def test_home_page_uses_chinese_first_workbench_tokens(tmp_path):
     assert "background-size: 56px 56px;" in response.text
     assert "--accent: #002fa7;" in response.text
     assert 'font-family: "IBM Plex Mono"' not in response.text
-    assert "暂无依据回看数据。" in response.text
-    assert "暂无规则回看数据。" in response.text
-    assert "修订候选" in response.text
-    assert "暂无修订候选。" in response.text
+    assert "暂无依据回看数据。" not in response.text
+    assert "暂无规则回看数据。" not in response.text
+    assert "修订候选" not in response.text
+    assert "暂无修订候选。" not in response.text
 
 
-def test_home_page_prioritizes_diagnosis_and_cards_before_governance(tmp_path):
+def test_home_page_hides_result_and_governance_sections_until_real_input(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     with connect(db_path) as conn:
         initialize_schema(conn)
@@ -407,10 +409,10 @@ def test_home_page_prioritizes_diagnosis_and_cards_before_governance(tmp_path):
     response = TestClient(create_app(db_path)).get("/")
 
     diagnosis_position = response.text.index('aria-labelledby="diagnosis-title"')
-    cards_position = response.text.index('aria-label="经营判断结果"')
-    governance_position = response.text.index("治理与复盘")
 
-    assert diagnosis_position < cards_position < governance_position
+    assert diagnosis_position > response.text.index("对话交接")
+    assert 'aria-label="经营判断结果"' not in response.text
+    assert "治理与复盘" not in response.text
 
 
 def test_decision_card_prioritizes_action_rail_before_supporting_details(tmp_path):
@@ -462,21 +464,34 @@ def test_decision_card_prioritizes_action_rail_before_supporting_details(tmp_pat
 
 
 def test_governance_reports_use_accessible_native_disclosures(tmp_path):
-    db_path = tmp_path / "commerce-one.sqlite3"
-    with connect(db_path) as conn:
-        initialize_schema(conn)
-
-    response = TestClient(create_app(db_path)).get("/")
+    page = render_decision_cards_page(
+        [
+            {
+                "id": "dc-test",
+                "target_id": "manual",
+                "own_link_id": "link-a",
+                "judgment": "等待真实回看。",
+                "diagnosis_rule_id": "D-00",
+                "match_reasons": [],
+                "evidence": [],
+                "gaps": [],
+                "proposed_actions": [],
+                "business_forbidden_actions": [],
+                "knowledge_cards": [],
+                "retrieved_knowledge": [],
+            }
+        ]
+    )
 
     assert '<section class="governance" aria-labelledby="governance-title">' in (
-        response.text
+        page
     )
-    assert response.text.count('<details class="governance-module"') == 5
-    assert "<summary>Case Unit 候选" in response.text
-    assert "<summary>修订候选" in response.text
-    assert "<summary>知识版本历史" in response.text
-    assert "<summary>依据回看" in response.text
-    assert "<summary>规则回看" in response.text
+    assert page.count('<details class="governance-module"') == 5
+    assert "<summary>Case Unit 候选" in page
+    assert "<summary>修订候选" in page
+    assert "<summary>知识版本历史" in page
+    assert "<summary>依据回看" in page
+    assert "<summary>规则回看" in page
 
 
 def test_home_page_renders_rule_effect_report(tmp_path):
@@ -1049,8 +1064,8 @@ def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
     assert ">0<" in response.text
     assert "5 / 5" in response.text
     assert "保留案例明细" in response.text
-    assert "知识版本历史" in response.text
-    assert "已启用" in response.text
+    assert "知识版本历史" not in response.text
+    assert "已启用" not in response.text
     assert "pdd-ai-judgment-yaml-v1" in response.text
     assert "竞品降价叠加提投产后的混合状态" in response.text
     assert "点击率稳定但转化下降时不优先改主图" in response.text
@@ -1062,7 +1077,22 @@ def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
 
 def test_home_page_renders_knowledge_index_run_history(tmp_path):
     page = render_decision_cards_page(
-        [],
+        [
+            {
+                "id": "dc-test",
+                "target_id": "manual",
+                "own_link_id": "link-a",
+                "judgment": "等待真实回看。",
+                "diagnosis_rule_id": "D-00",
+                "match_reasons": [],
+                "evidence": [],
+                "gaps": [],
+                "proposed_actions": [],
+                "business_forbidden_actions": [],
+                "knowledge_cards": [],
+                "retrieved_knowledge": [],
+            }
+        ],
         knowledge_run_history=[
             {
                 "run_id": "kir_rejected",
@@ -1263,6 +1293,10 @@ def test_home_page_renders_context_to_artifact_shell(tmp_path):
     assert "澄清问题" in response.text
     assert "规范成品" in response.text
     assert "确认沉淀" in response.text
+    assert "对话交接" in response.text
+    assert "你只管给真实语境" in response.text
+    assert "最多 5 层澄清" in response.text
+    assert "确认后才进入 Case Unit" in response.text
 
 
 def test_post_context_packet_preview_renders_draft_artifact(tmp_path):
