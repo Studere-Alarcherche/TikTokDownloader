@@ -47,3 +47,5 @@
 MVP-1：本地数据进入 staging，并建立映射、校验、晋升的最小闭环。
 
 MVP-2：建立 Judgment Layer：真实知识库连接、规则护栏、检索路由、判断卡输出。
+
+vNext：把系统从固定输入工作台升级为 Context-to-Artifact OS。现有 Judgment Layer 继续保留，但它成为下游判断成品生成器；新的前段主线是 Raw Material -> Material Card -> Context Packet -> Canonical Artifact -> Confirmation -> Case Unit。
