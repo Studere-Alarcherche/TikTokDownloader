@@ -315,6 +315,7 @@ def _knowledge_health_payload(
             "acceptance_passed": False,
             "acceptance_passed_count": 0,
             "acceptance_total_count": 0,
+            "acceptance_cases": [],
             "error_message": error_message,
             "root": source_root,
         }
@@ -328,6 +329,18 @@ def _knowledge_health_payload(
         "acceptance_passed": health.acceptance_passed,
         "acceptance_passed_count": health.acceptance_passed_count,
         "acceptance_total_count": health.acceptance_total_count,
+        "acceptance_cases": [
+            {
+                "case_id": case.case_id,
+                "title": case.title,
+                "status": case.status,
+                "expected_rule_id": case.expected_rule_id,
+                "diagnosis_rule_id": case.diagnosis_rule_id,
+                "errors": list(case.errors),
+                "retrieved_layers": list(case.retrieved_layers),
+            }
+            for case in health.acceptance_cases
+        ],
         "error_message": health.error_message,
         "root": health.source_root,
     }
@@ -479,6 +492,7 @@ def render_decision_cards_page(
         knowledge_health,
         knowledge_counts,
     )
+    acceptance_ledger = _render_acceptance_ledger(knowledge_health)
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -603,6 +617,60 @@ def render_decision_cards_page(
       font-size: 12px;
       line-height: 18px;
       overflow-wrap: anywhere;
+    }}
+    .acceptance-ledger {{
+      margin: -12px 0 24px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--panel);
+      overflow: hidden;
+    }}
+    .acceptance-ledger > summary {{
+      padding: 12px 16px;
+    }}
+    .acceptance-list {{
+      border-top: 1px solid var(--line);
+    }}
+    .acceptance-row {{
+      display: grid;
+      grid-template-columns: minmax(220px, 1.5fr) minmax(180px, .8fr) auto;
+      gap: 16px;
+      align-items: start;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+    }}
+    .acceptance-row:last-child {{
+      border-bottom: 0;
+    }}
+    .acceptance-title {{
+      display: block;
+      font-weight: 600;
+    }}
+    .acceptance-id,
+    .acceptance-meta,
+    .acceptance-error {{
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+      overflow-wrap: anywhere;
+    }}
+    .acceptance-error {{
+      color: var(--risk);
+    }}
+    .acceptance-status {{
+      white-space: nowrap;
+      font-weight: 600;
+    }}
+    .acceptance-status.passed {{
+      color: var(--signal);
+    }}
+    .acceptance-status.failed {{
+      color: var(--risk);
+    }}
+    .acceptance-status.not-run {{
+      color: var(--muted);
     }}
     .intake {{
       display: grid;
@@ -1151,6 +1219,10 @@ def render_decision_cards_page(
       .identity-grid {{
         grid-template-columns: 1fr 1fr;
       }}
+      .acceptance-row {{
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }}
       .intake {{
         padding: 16px;
       }}
@@ -1220,6 +1292,7 @@ def render_decision_cards_page(
       <div class="count mono">行动卡 {len(cards)}</div>
     </header>
     {knowledge_strip}
+    {acceptance_ledger}
     {_render_intake_form()}
     <section class="cards" aria-label="经营判断结果">
       {body}
@@ -1308,6 +1381,72 @@ def _render_knowledge_health_strip(
         + "".join(rendered_cells)
         + "</section>"
     )
+
+
+def _render_acceptance_ledger(health: dict[str, object]) -> str:
+    cases = health.get("acceptance_cases")
+    acceptance_total = int(health.get("acceptance_total_count") or 0)
+    if not acceptance_total:
+        return ""
+    if not isinstance(cases, list) or not cases:
+        return """<details class="acceptance-ledger">
+  <summary>保留案例明细 <span class="section-note">历史运行</span></summary>
+  <div class="acceptance-list">
+    <div class="revision-candidates-empty">该次运行未冻结逐案例明细。</div>
+  </div>
+</details>"""
+
+    rows = []
+    status_labels = {
+        "passed": "通过",
+        "failed": "失败",
+        "not_run": "未运行",
+    }
+    status_classes = {
+        "passed": "passed",
+        "failed": "failed",
+        "not_run": "not-run",
+    }
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        status = str(case.get("status") or "not_run")
+        expected_rule = str(case.get("expected_rule_id") or "未配置")
+        actual_rule = str(case.get("diagnosis_rule_id") or "未运行")
+        layers = case.get("retrieved_layers")
+        layer_text = (
+            "、".join(str(layer) for layer in layers)
+            if isinstance(layers, list) and layers
+            else "无"
+        )
+        errors = case.get("errors")
+        error_html = ""
+        if isinstance(errors, list) and errors:
+            error_html = (
+                '<span class="acceptance-error">'
+                + escape("；".join(str(error) for error in errors))
+                + "</span>"
+            )
+        rows.append(
+            f"""<div class="acceptance-row">
+  <div>
+    <span class="acceptance-title">{escape(str(case.get("title") or ""))}</span>
+    <span class="acceptance-id mono">{escape(str(case.get("case_id") or ""))}</span>
+  </div>
+  <div>
+    <span class="acceptance-meta mono">预期 {escape(expected_rule)} · 实际 {escape(actual_rule)}</span>
+    <span class="acceptance-meta">依据层：{escape(layer_text)}</span>
+    {error_html}
+  </div>
+  <span class="acceptance-status {status_classes.get(status, "not-run")}">{status_labels.get(status, "未运行")}</span>
+</div>"""
+        )
+    if not rows:
+        return ""
+    return f"""<details class="acceptance-ledger">
+  <summary>保留案例明细 <span class="section-note">{len(rows)} 条</span></summary>
+  <div class="acceptance-list">{"".join(rows)}</div>
+</details>"""
 
 
 def _render_intake_form() -> str:

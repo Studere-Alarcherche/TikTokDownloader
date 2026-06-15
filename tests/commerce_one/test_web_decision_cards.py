@@ -21,7 +21,7 @@ from commerce_one.judgment.decision_review import (
 from commerce_one.judgment.rule_guard import ProposedAction, RuleGuardInput
 from commerce_one.knowledge.cards import KnowledgeCard
 from commerce_one.knowledge.retrieval import RetrievedKnowledge
-from commerce_one.web.app import create_app
+from commerce_one.web.app import create_app, render_decision_cards_page
 
 
 def _write_strict_ai_knowledge(root):
@@ -749,6 +749,7 @@ status: "可复用SOP"
     assert "未配置" in response.text
     assert "sop 1" in response.text
     assert str(knowledge_root) in response.text
+    assert "保留案例明细" not in response.text
 
 
 def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
@@ -765,6 +766,13 @@ def test_home_page_reports_ai_judgment_yaml_connection(tmp_path):
     assert ">7<" in response.text
     assert ">0<" in response.text
     assert "5 / 5" in response.text
+    assert "保留案例明细" in response.text
+    assert "竞品降价叠加提投产后的混合状态" in response.text
+    assert "点击率稳定但转化下降时不优先改主图" in response.text
+    assert "曝光和花费同步下降不能直接判衰败" in response.text
+    assert "点击率下降但转化稳定时不优先改价" in response.text
+    assert "亏损有单但变量不清时保持保守" in response.text
+    assert response.text.count('class="acceptance-status passed"') == 5
 
 
 def test_home_page_reports_rejected_strict_knowledge_sync(tmp_path):
@@ -790,6 +798,9 @@ def test_home_page_reports_rejected_strict_knowledge_sync(tmp_path):
     assert "全部验收通过" not in response.text
     assert "CANDIDATE" in response.text
     assert ">2<" in response.text
+    assert "保留案例明细" in response.text
+    assert response.text.count('class="acceptance-status not-run"') == 5
+    assert "结构验收未通过，未运行答案验收" in response.text
 
 
 def test_home_page_reports_invalid_knowledge_connection_without_stale_count(
@@ -828,6 +839,24 @@ def test_home_page_reports_unconfigured_knowledge_library(tmp_path):
     assert response.status_code == 200
     assert "本地知识库未连接" in response.text
     assert 'aria-label="知识健康状态"' in response.text
+    assert "保留案例明细" not in response.text
+
+
+def test_acceptance_ledger_marks_historical_run_without_case_records():
+    page = render_decision_cards_page(
+        [],
+        knowledge_health={
+            "status": "active",
+            "acceptance_passed": True,
+            "acceptance_passed_count": 5,
+            "acceptance_total_count": 5,
+            "acceptance_cases": [],
+        },
+    )
+
+    assert "保留案例明细" in page
+    assert "该次运行未冻结逐案例明细" in page
+    assert 'class="acceptance-status passed"' not in page
 
 
 def test_knowledge_search_endpoint_returns_routed_documents(tmp_path):

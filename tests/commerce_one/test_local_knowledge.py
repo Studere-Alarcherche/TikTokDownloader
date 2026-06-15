@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from commerce_one.core.db import connect, initialize_schema
@@ -7,6 +9,92 @@ from commerce_one.knowledge.local_library import (
     sync_local_knowledge,
 )
 from commerce_one.knowledge.retrieval import retrieve_knowledge
+
+
+def _write_strict_ai_knowledge(root):
+    for dirname in (
+        "00_core",
+        "01_router",
+        "02_concepts",
+        "03_rules",
+        "04_skills",
+        "06_packs",
+    ):
+        (root / dirname).mkdir(parents=True)
+    broad_terms = (
+        "链接不动 改SKU 曝光 花费 下降 衰败 投产 放量 点击率 转化率 "
+        "订单 亏损 竞品 降价 主图 SKU 最近动作"
+    )
+    (root / "00_core" / "database-core.yaml").write_text(
+        "---\ndatabase_core:\n  id: pdd-ai-first-judgement-core\n",
+        encoding="utf-8",
+    )
+    (root / "01_router" / "router-index.yaml").write_text(
+        f"---\nrouters:\n- id: all_routes\n  query_triggers: [{broad_terms}]\n",
+        encoding="utf-8",
+    )
+    (root / "02_concepts" / "metric-index.yaml").write_text(
+        f"---\nmetrics:\n- id: linked_metrics\n  definition: {broad_terms}\n",
+        encoding="utf-8",
+    )
+    (root / "03_rules" / "action-guards.yaml").write_text(
+        f"---\nguards:\n- id: all_guards\n  rule: {broad_terms}\n",
+        encoding="utf-8",
+    )
+    (root / "03_rules" / "rule-index.yaml").write_text(
+        f"---\nrules:\n- id: all_rules\n  rule: {broad_terms}\n",
+        encoding="utf-8",
+    )
+    (root / "04_skills" / "pdd-link-diagnosis.skill.yaml").write_text(
+        f"""---
+skill:
+  id: pdd-link-diagnosis
+  name: 拼多多链接诊断
+  scenario: link_diagnosis
+query_terms:
+- {broad_terms}
+""",
+        encoding="utf-8",
+    )
+    (root / "06_packs" / "link-diagnosis.pack.yaml").write_text(
+        f"""---
+pack:
+  id: link-diagnosis
+  scenario: 拼多多链接诊断
+query_terms:
+- {broad_terms}
+""",
+        encoding="utf-8",
+    )
+
+
+def test_strict_acceptance_stores_five_passed_case_records(tmp_path):
+    root = tmp_path / "AI经营判断核心"
+    _write_strict_ai_knowledge(root)
+
+    with connect(tmp_path / "commerce-one.sqlite3") as conn:
+        initialize_schema(conn)
+        sync_local_knowledge(conn, root, require_acceptance=True)
+        row = conn.execute(
+            """
+            select acceptance_json
+            from knowledge_index_runs
+            where status = 'active'
+            order by created_at desc, id desc
+            limit 1
+            """
+        ).fetchone()
+
+    payload = json.loads(row["acceptance_json"])
+    assert len(payload["cases"]) == 5
+    assert {case["status"] for case in payload["cases"]} == {"passed"}
+    assert {case["diagnosis_rule_id"] for case in payload["cases"]} == {
+        "D-00",
+        "D-01",
+        "D-02",
+        "D-03",
+        "D-04",
+    }
 
 
 def test_sync_local_knowledge_indexes_operational_layers_idempotently(tmp_path):
@@ -134,7 +222,11 @@ def test_get_knowledge_health_reports_latest_active_run_and_index_counts(tmp_pat
             ) values (
               'kir_active', '/knowledge/current', 'ai_judgment_yaml_v1',
               'pdd-ai-judgment-yaml-v1', 'built_in', 'active', 829,
-              '{"errors": []}', current_timestamp
+              '{"errors": [], "cases": [{"case_id": "heldout-one",
+                "title": "案例一", "status": "passed",
+                "expected_rule_id": "D-01", "diagnosis_rule_id": "D-01",
+                "errors": [], "retrieved_layers": ["guard", "skill"]}]}',
+              current_timestamp
             )
             """
         )
@@ -166,6 +258,9 @@ def test_get_knowledge_health_reports_latest_active_run_and_index_counts(tmp_pat
     assert health.acceptance_passed is True
     assert health.acceptance_passed_count == 5
     assert health.acceptance_total_count == 5
+    assert len(health.acceptance_cases) == 1
+    assert health.acceptance_cases[0].case_id == "heldout-one"
+    assert health.acceptance_cases[0].status == "passed"
 
 
 def test_get_knowledge_health_reports_latest_rejected_run(tmp_path):
@@ -534,7 +629,7 @@ routers:
         ).fetchall()
         rejected_runs = conn.execute(
             """
-            select status, document_count, error_message
+            select status, document_count, error_message, acceptance_json
             from knowledge_index_runs
             where status = 'rejected'
             """
@@ -547,6 +642,9 @@ routers:
     assert len(rejected_runs) == 1
     assert rejected_runs[0]["document_count"] == 1
     assert "missing required layers" in rejected_runs[0]["error_message"]
+    rejected_payload = json.loads(rejected_runs[0]["acceptance_json"])
+    assert len(rejected_payload["cases"]) == 5
+    assert {case["status"] for case in rejected_payload["cases"]} == {"not_run"}
 
 
 def test_strict_acceptance_rejects_candidate_when_answer_quality_case_fails(
@@ -638,7 +736,7 @@ query_terms:
         ).fetchall()
         rejected_run = conn.execute(
             """
-            select status, error_message
+            select status, error_message, acceptance_json
             from knowledge_index_runs
             where status = 'rejected'
             """
@@ -649,3 +747,7 @@ query_terms:
     ]
     assert rejected_run["status"] == "rejected"
     assert "missing basis layers: metric" in rejected_run["error_message"]
+    rejected_payload = json.loads(rejected_run["acceptance_json"])
+    assert len(rejected_payload["cases"]) == 5
+    assert "failed" in {case["status"] for case in rejected_payload["cases"]}
+    assert any(case["errors"] for case in rejected_payload["cases"])

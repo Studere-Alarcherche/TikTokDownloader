@@ -12,6 +12,7 @@ from uuid import uuid4
 import yaml
 
 from commerce_one.judgment.answer_acceptance import (
+    AnswerAcceptanceResult,
     DEFAULT_ANSWER_ACCEPTANCE_CASES,
     run_answer_acceptance_cases,
 )
@@ -63,6 +64,18 @@ class KnowledgeHealth:
     acceptance_total_count: int
     error_message: str
     source_root: str
+    acceptance_cases: tuple[AcceptanceCaseHealth, ...] = ()
+
+
+@dataclass(frozen=True)
+class AcceptanceCaseHealth:
+    case_id: str
+    title: str
+    status: str
+    expected_rule_id: str
+    diagnosis_rule_id: str
+    errors: tuple[str, ...]
+    retrieved_layers: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -97,6 +110,7 @@ def sync_local_knowledge(
     run_id = f"kir_{uuid4().hex}"
     layer_counts = _layer_counts_for_documents(documents)
     acceptance_errors: list[str] = []
+    acceptance_cases: list[dict[str, object]] = []
     rejected = False
     with conn:
         conn.execute(
@@ -127,11 +141,18 @@ def sync_local_knowledge(
 
         if require_acceptance:
             acceptance_errors = evaluate_candidate_acceptance(conn)
-            if (
-                not acceptance_errors
-                and manifest.acceptance_suite_id == "default_answer_acceptance_v1"
-            ):
-                acceptance_errors = evaluate_candidate_answer_acceptance(conn)
+            if acceptance_errors:
+                acceptance_cases = _not_run_acceptance_cases(
+                    "结构验收未通过，未运行答案验收"
+                )
+            elif manifest.acceptance_suite_id == "default_answer_acceptance_v1":
+                answer_results = run_answer_acceptance_cases(
+                    conn,
+                    DEFAULT_ANSWER_ACCEPTANCE_CASES,
+                    index_slot="candidate",
+                )
+                acceptance_cases = _serialize_acceptance_results(answer_results)
+                acceptance_errors.extend(_answer_acceptance_errors(answer_results))
             if acceptance_errors:
                 rejected = True
                 conn.execute(
@@ -144,7 +165,10 @@ def sync_local_knowledge(
                     """,
                     (
                         json.dumps(
-                            {"errors": acceptance_errors},
+                            {
+                                "errors": acceptance_errors,
+                                "cases": acceptance_cases,
+                            },
                             ensure_ascii=False,
                             sort_keys=True,
                         ),
@@ -165,7 +189,10 @@ def sync_local_knowledge(
                 """,
                 (
                     json.dumps(
-                        {"errors": acceptance_errors},
+                        {
+                            "errors": acceptance_errors,
+                            "cases": acceptance_cases,
+                        },
                         ensure_ascii=False,
                         sort_keys=True,
                     ),
@@ -256,18 +283,60 @@ def evaluate_candidate_acceptance(conn: sqlite3.Connection) -> list[str]:
 
 
 def evaluate_candidate_answer_acceptance(conn: sqlite3.Connection) -> list[str]:
-    errors = []
-    for result in run_answer_acceptance_cases(
+    results = run_answer_acceptance_cases(
         conn,
         DEFAULT_ANSWER_ACCEPTANCE_CASES,
         index_slot="candidate",
-    ):
+    )
+    return _answer_acceptance_errors(results)
+
+
+def _answer_acceptance_errors(
+    results: tuple[AnswerAcceptanceResult, ...],
+) -> list[str]:
+    errors = []
+    for result in results:
         if result.passed:
             continue
         errors.append(
             f"answer acceptance failed for {result.case_id}: {'; '.join(result.errors)}"
         )
     return errors
+
+
+def _serialize_acceptance_results(
+    results: tuple[AnswerAcceptanceResult, ...],
+) -> list[dict[str, object]]:
+    cases_by_id = {case.case_id: case for case in DEFAULT_ANSWER_ACCEPTANCE_CASES}
+    return [
+        {
+            "case_id": result.case_id,
+            "title": result.title,
+            "status": "passed" if result.passed else "failed",
+            "expected_rule_id": cases_by_id[
+                result.case_id
+            ].expectation.expected_rule_id,
+            "diagnosis_rule_id": result.diagnosis_rule_id,
+            "errors": list(result.errors),
+            "retrieved_layers": list(result.retrieved_layers),
+        }
+        for result in results
+    ]
+
+
+def _not_run_acceptance_cases(reason: str) -> list[dict[str, object]]:
+    return [
+        {
+            "case_id": case.case_id,
+            "title": case.title,
+            "status": "not_run",
+            "expected_rule_id": case.expectation.expected_rule_id,
+            "diagnosis_rule_id": "",
+            "errors": [reason],
+            "retrieved_layers": [],
+        }
+        for case in DEFAULT_ANSWER_ACCEPTANCE_CASES
+    ]
 
 
 def get_knowledge_health(
@@ -318,10 +387,16 @@ def get_knowledge_health(
             acceptance_total_count=acceptance_total_count,
             error_message="",
             source_root=source_root,
+            acceptance_cases=(),
         )
 
     acceptance = json.loads(row["acceptance_json"] or "{}")
     acceptance_errors = acceptance.get("errors", [])
+    acceptance_cases = tuple(
+        _acceptance_case_health(item)
+        for item in acceptance.get("cases", [])
+        if isinstance(item, dict)
+    )
     acceptance_passed = (
         row["status"] == "active"
         and acceptance_total_count > 0
@@ -340,6 +415,21 @@ def get_knowledge_health(
         acceptance_total_count=acceptance_total_count,
         error_message=row["error_message"],
         source_root=row["source_root"],
+        acceptance_cases=acceptance_cases,
+    )
+
+
+def _acceptance_case_health(item: dict[str, object]) -> AcceptanceCaseHealth:
+    errors = item.get("errors", [])
+    retrieved_layers = item.get("retrieved_layers", [])
+    return AcceptanceCaseHealth(
+        case_id=str(item.get("case_id") or ""),
+        title=str(item.get("title") or ""),
+        status=str(item.get("status") or "not_run"),
+        expected_rule_id=str(item.get("expected_rule_id") or ""),
+        diagnosis_rule_id=str(item.get("diagnosis_rule_id") or ""),
+        errors=tuple(str(error) for error in errors if error),
+        retrieved_layers=tuple(str(layer) for layer in retrieved_layers if layer),
     )
 
 
