@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-当前节点：`Canonical Artifact 包装层完成`
+当前节点：`Case Unit Archive 完成`
 
-上一节点：`Context Packet Builder 完成`
+上一节点：`Canonical Artifact 包装层完成`
 
 整体 MVP 进度：`100%`
 
@@ -20,7 +20,7 @@
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 147 passed
+# 150 passed
 ```
 
 ## vNext 当前方向
@@ -37,6 +37,7 @@ vNext 已完成节点：
 - 节点 43：Material Card Compiler。
 - 节点 44：Context Packet Builder。
 - 节点 45：Canonical Artifact Wrapper。
+- 节点 46：Confirmation + Case Unit Archive。
 
 ## 已完成
 

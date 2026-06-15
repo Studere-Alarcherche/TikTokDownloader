@@ -212,6 +212,22 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
           created_at text not null default current_timestamp,
           activated_at text
         );
+
+        create table if not exists case_units (
+          case_id text primary key,
+          artifact_id text not null,
+          packet_id text not null,
+          problem text not null,
+          facts_json text not null default '[]',
+          decision text not null,
+          action_taken text not null default '',
+          outcome_label text not null,
+          lesson text not null default '',
+          source_refs_json text not null default '[]',
+          confirmation_json text not null default '{}',
+          artifact_payload_json text not null default '{}',
+          created_at text not null default current_timestamp
+        );
         """
     )
     _migrate_knowledge_documents(conn)
