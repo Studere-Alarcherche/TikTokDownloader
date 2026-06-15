@@ -174,6 +174,85 @@ def test_home_page_renders_recent_decision_card_without_bi_dashboard(tmp_path):
     assert "BI" not in response.text
 
 
+def test_home_page_empty_state_guides_first_diagnosis(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "最近判断 0" in response.text
+    assert "待回看 0" in response.text
+    assert "已回看 0" in response.text
+    assert "先录入一个链接现象" in response.text
+    assert "系统会生成判断、动作、禁止和回看" in response.text
+    assert "暂无 decision cards" not in response.text
+
+
+def test_home_page_summarizes_pending_and_reviewed_decision_cards(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    pending_card = build_decision_card(
+        DecisionCardInput(
+            target_id="pending-target",
+            own_link_id="pending-link",
+            problem_type="structured_diagnosis",
+            judgment="当前先补证据。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=False,
+                has_sku_mix=False,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+        )
+    )
+    reviewed_card = build_decision_card(
+        DecisionCardInput(
+            target_id="reviewed-target",
+            own_link_id="reviewed-link",
+            problem_type="structured_diagnosis",
+            judgment="当前可以小动作验证。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=True,
+                has_sku_mix=True,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+        )
+    )
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+        save_decision_card(conn, pending_card)
+        save_decision_card(conn, reviewed_card)
+        save_decision_review(
+            conn,
+            DecisionReviewInput(
+                decision_card_id=reviewed_card.id,
+                outcome="improved",
+                action_executed=True,
+                observed_metrics="转化率回升",
+                notes="动作有效",
+            ),
+        )
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert "最近判断 2" in response.text
+    assert "待回看 1" in response.text
+    assert "已回看 1" in response.text
+    assert "待回看" in response.text
+    assert "已回看 · 改善" in response.text
+
+
 def test_home_page_uses_chinese_first_workbench_tokens(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
 

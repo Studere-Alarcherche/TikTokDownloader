@@ -487,7 +487,11 @@ def render_decision_cards_page(
     rule_revision_candidates = rule_revision_candidates or []
     body = "\n".join(_render_card(card) for card in cards)
     if not body:
-        body = '<section class="empty">暂无 decision cards。</section>'
+        body = """<section class="empty">
+  <strong>先录入一个链接现象。</strong>
+  <span>系统会生成判断、动作、禁止和回看；没有利润、SKU 结构或最近动作时，会先收窄结论。</span>
+</section>"""
+    daily_status = _render_daily_status(cards)
     knowledge_strip = _render_knowledge_health_strip(
         knowledge_health,
         knowledge_counts,
@@ -932,6 +936,32 @@ def render_decision_cards_page(
     button:active {{
       transform: translateY(1px);
     }}
+    .daily-strip {{
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      margin-bottom: 20px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--line);
+      overflow: hidden;
+    }}
+    .daily-cell {{
+      min-width: 0;
+      padding: 12px 14px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+    }}
+    .daily-cell strong {{
+      display: block;
+      margin-top: 2px;
+      color: var(--text);
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+    }}
     .cards {{
       display: grid;
       gap: 20px;
@@ -961,6 +991,37 @@ def render_decision_cards_page(
       font-size: 12px;
       line-height: 18px;
       overflow-wrap: anywhere;
+    }}
+    .card-side {{
+      display: grid;
+      justify-items: end;
+      gap: 8px;
+      align-content: start;
+    }}
+    .card-state {{
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      max-width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 10px;
+      color: var(--muted);
+      background: var(--panel-subtle);
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 600;
+      white-space: nowrap;
+    }}
+    .card-state.reviewed {{
+      color: var(--signal);
+      border-color: #b8dfc8;
+      background: var(--signal-bg);
+    }}
+    .card-state.pending {{
+      color: #8a5a00;
+      border-color: #ead39c;
+      background: #fff7df;
     }}
     .rule-id {{
       color: var(--signal);
@@ -1099,11 +1160,16 @@ def render_decision_cards_page(
       width: 100%;
     }}
     .empty {{
+      display: grid;
+      gap: 6px;
       padding: 20px;
       color: var(--muted);
       background: var(--panel-subtle);
       border: 1px dashed var(--line-strong);
       border-radius: 4px;
+    }}
+    .empty strong {{
+      color: var(--text);
     }}
     .support-detail,
     .governance-module {{
@@ -1243,6 +1309,9 @@ def render_decision_cards_page(
       .card-head {{
         grid-template-columns: 1fr;
       }}
+      .card-side {{
+        justify-items: start;
+      }}
     }}
     @media (max-width: 430px) {{
       main {{
@@ -1250,6 +1319,9 @@ def render_decision_cards_page(
       }}
       .knowledge-health {{
         grid-template-columns: 1fr 1fr;
+      }}
+      .daily-strip {{
+        grid-template-columns: 1fr;
       }}
       .identity-grid,
       .metrics-grid {{
@@ -1294,6 +1366,7 @@ def render_decision_cards_page(
     {knowledge_strip}
     {acceptance_ledger}
     {_render_intake_form()}
+    {daily_status}
     <section class="cards" aria-label="经营判断结果">
       {body}
     </section>
@@ -1797,7 +1870,35 @@ def _form_value(form: dict[str, list[str]], key: str, default: str = "") -> str:
     return value if value else default
 
 
+def _render_daily_status(cards: list[dict[str, Any]]) -> str:
+    reviewed_count = sum(
+        1 for card in cards if isinstance(card.get("latest_review"), dict)
+    )
+    total = len(cards)
+    pending_count = total - reviewed_count
+    return f"""<section class="daily-strip" aria-label="日常使用状态">
+  <div class="daily-cell"><span>最近判断 {total}</span><strong class="mono">{total}</strong></div>
+  <div class="daily-cell"><span>待回看 {pending_count}</span><strong class="mono">{pending_count}</strong></div>
+  <div class="daily-cell"><span>已回看 {reviewed_count}</span><strong class="mono">{reviewed_count}</strong></div>
+</section>"""
+
+
+def _review_state(card: dict[str, Any]) -> dict[str, str]:
+    latest_review = card.get("latest_review")
+    if not isinstance(latest_review, dict):
+        return {"label": "待回看", "class": "pending"}
+    outcome_labels = {
+        "improved": "改善",
+        "unchanged": "无变化",
+        "worse": "恶化",
+        "inconclusive": "无法判断",
+    }
+    outcome = outcome_labels.get(str(latest_review.get("outcome", "")), "无法判断")
+    return {"label": f"已回看 · {outcome}", "class": "reviewed"}
+
+
 def _render_card(card: dict[str, Any]) -> str:
+    review_state = _review_state(card)
     return f"""<article class="decision-card">
   <div class="card-head">
     <div>
@@ -1807,9 +1908,14 @@ def _render_card(card: dict[str, Any]) -> str:
     }</span>{escape(str(card.get("judgment", "")))}</div>
       {_render_match_reasons(card.get("match_reasons", []))}
     </div>
-    <div class="ids mono">{escape(str(card.get("target_id", "")))} / {
+    <div class="card-side">
+      <span class="card-state {escape(review_state["class"])}">{
+        escape(review_state["label"])
+    }</span>
+      <div class="ids mono">{escape(str(card.get("target_id", "")))} / {
         escape(str(card.get("own_link_id", "")))
     }</div>
+    </div>
   </div>
   <div class="action-rail">
     {_render_decision_primary("判断", card.get("judgment", ""))}
