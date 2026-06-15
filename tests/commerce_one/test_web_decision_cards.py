@@ -235,6 +235,25 @@ def test_home_page_separates_single_page_features_at_entry(tmp_path):
     assert 'href="#governance-title"' in page
 
 
+def test_home_page_renders_ppt_style_chat_first_hero(tmp_path):
+    page = render_decision_cards_page(
+        [],
+        knowledge_health={
+            "status": "active",
+            "acceptance_passed": True,
+            "acceptance_passed_count": 5,
+            "acceptance_total_count": 5,
+        },
+    )
+
+    assert 'class="workbench-hero"' in page
+    assert "把材料丢进来" in page
+    assert "AI 负责读材料、澄清、输出和归档" in page
+    assert "PPT式结果" in page
+    assert "人工确认" in page
+    assert "后台处理" in page
+
+
 def test_get_context_packets_redirects_to_open_input(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     with connect(db_path) as conn:

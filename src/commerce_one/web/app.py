@@ -648,7 +648,7 @@ def render_decision_cards_page(
         knowledge_counts,
     )
     acceptance_ledger = _render_acceptance_ledger(knowledge_health)
-    operating_entry = _render_operating_entry(knowledge_health, cards)
+    workbench_hero = _render_workbench_hero(knowledge_health, cards)
     feature_entry = _render_feature_entry(cards)
     usage_guide = _render_usage_guide()
     context_shell = _render_context_artifact_shell(context_preview, latest_case_unit)
@@ -837,6 +837,110 @@ def render_decision_cards_page(
     }}
     .acceptance-status.not-run {{
       color: var(--muted);
+    }}
+    .workbench-hero {{
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, .85fr);
+      gap: 1px;
+      margin-bottom: 16px;
+      border: 2px solid var(--line-strong);
+      border-radius: 4px;
+      background: var(--line-strong);
+      overflow: hidden;
+    }}
+    .hero-copy,
+    .hero-status-panel {{
+      min-width: 0;
+      background: var(--panel);
+      padding: 22px;
+    }}
+    .hero-copy {{
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }}
+    .hero-kicker {{
+      color: var(--accent);
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }}
+    .hero-title {{
+      margin: 0;
+      max-width: 720px;
+      font-size: clamp(32px, 5.4vw, 64px);
+      line-height: .98;
+      font-weight: 650;
+      letter-spacing: 0;
+    }}
+    .hero-deck {{
+      max-width: 720px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 26px;
+    }}
+    .hero-path {{
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      margin-top: 4px;
+      border: 1px solid var(--line);
+      background: var(--line);
+      overflow: hidden;
+    }}
+    .hero-path-cell {{
+      display: grid;
+      gap: 5px;
+      min-width: 0;
+      padding: 12px;
+      background: var(--panel-subtle);
+    }}
+    .hero-path-no {{
+      color: var(--accent);
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 700;
+    }}
+    .hero-path-title {{
+      color: var(--text);
+      font-weight: 650;
+    }}
+    .hero-path-note {{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+      overflow-wrap: anywhere;
+    }}
+    .hero-status-panel {{
+      display: grid;
+      align-content: start;
+      gap: 12px;
+      background: var(--panel-subtle);
+    }}
+    .hero-status-row {{
+      display: grid;
+      gap: 3px;
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }}
+    .hero-status-label {{
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+    }}
+    .hero-status-value {{
+      color: var(--text);
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }}
+    .hero-status-value.ok {{
+      color: var(--signal);
+    }}
+    .hero-status-value.failed {{
+      color: var(--risk);
     }}
     .operating-entry {{
       display: grid;
@@ -1581,6 +1685,7 @@ def render_decision_cards_page(
     }}
     @media (max-width: 960px) {{
       header,
+      .workbench-hero,
       .card-head,
       .rule-report-head,
       .revision-candidates-head,
@@ -1599,6 +1704,7 @@ def render_decision_cards_page(
       .operating-entry {{
         grid-template-columns: 1fr 1fr;
       }}
+      .hero-path,
       .feature-entry,
       .usage-steps,
       .context-form-grid,
@@ -1688,6 +1794,7 @@ def render_decision_cards_page(
       .operating-entry {{
         grid-template-columns: 1fr;
       }}
+      .hero-path,
       .feature-entry,
       .usage-steps,
       .context-form-grid,
@@ -1735,9 +1842,9 @@ def render_decision_cards_page(
       </div>
       <div class="count mono">行动卡 {len(cards)}</div>
     </header>
+    {workbench_hero}
     {knowledge_strip}
     {acceptance_ledger}
-    {operating_entry}
     {feature_entry}
     {context_shell}
     {usage_guide}
@@ -2704,6 +2811,75 @@ def _form_value(form: dict[str, list[str]], key: str, default: str = "") -> str:
     return value if value else default
 
 
+def _render_workbench_hero(
+    knowledge_health: dict[str, object],
+    cards: list[dict[str, Any]],
+) -> str:
+    acceptance_total = int(knowledge_health.get("acceptance_total_count") or 0)
+    acceptance_passed = bool(knowledge_health.get("acceptance_passed"))
+    status = str(knowledge_health.get("status") or "not_connected")
+    ready = status == "active" and (acceptance_passed or acceptance_total == 0)
+    ready_text = "MVP 就绪" if ready else "MVP 未就绪"
+    ready_class = "ok" if ready else "failed"
+    pending_count = sum(
+        1 for card in cards if not isinstance(card.get("latest_review"), dict)
+    )
+    next_step = (
+        f"下一步：优先回看 {pending_count} 张待回看"
+        if pending_count
+        else "下一步：积累真实回看样本"
+    )
+    path_items = (
+        (
+            "01",
+            "把材料丢进来",
+            "在对话里给我数据、截图描述、问题和目标；网页只展示结果。",
+        ),
+        (
+            "02",
+            "PPT式结果",
+            "AI 负责读材料、澄清、输出和归档，先给可读结论。",
+        ),
+        (
+            "03",
+            "人工确认",
+            "你只确认判断是否采用、是否沉淀，不需要套复杂分类。",
+        ),
+    )
+    path_html = []
+    for number, title, note in path_items:
+        path_html.append(
+            f"""<div class="hero-path-cell">
+  <span class="hero-path-no mono">{escape(number)}</span>
+  <strong class="hero-path-title">{escape(title)}</strong>
+  <span class="hero-path-note">{escape(note)}</span>
+</div>"""
+        )
+    return f"""<section class="workbench-hero" aria-labelledby="workbench-hero-title">
+  <div class="hero-copy">
+    <span class="hero-kicker mono">Chat-first Commerce OS</span>
+    <h2 id="workbench-hero-title" class="hero-title">把材料丢进来</h2>
+    <p class="hero-deck">AI 负责读材料、澄清、输出和归档；你负责判断取舍。网页只是展示板，不是让你找功能、套框架的后台。</p>
+    <div class="hero-path" aria-label="日常交互路径">{"".join(path_html)}</div>
+  </div>
+  <aside class="hero-status-panel" aria-label="后台处理">
+    <span class="hero-kicker mono">后台处理</span>
+    <div class="hero-status-row">
+      <span class="hero-status-label">当前入口</span>
+      <strong class="hero-status-value {ready_class}">{escape(ready_text)}</strong>
+    </div>
+    <div class="hero-status-row">
+      <span class="hero-status-label">运行方式</span>
+      <strong class="hero-status-value">1 录入链接现象 · 2 只执行一个主动作 · 3 48 小时后回看</strong>
+    </div>
+    <div class="hero-status-row">
+      <span class="hero-status-label">下一步</span>
+      <strong class="hero-status-value">{escape(next_step)}</strong>
+    </div>
+  </aside>
+</section>"""
+
+
 def _render_operating_entry(
     knowledge_health: dict[str, object],
     cards: list[dict[str, Any]],
@@ -2752,12 +2928,12 @@ def _render_feature_entry(cards: list[dict[str, Any]]) -> str:
         (
             "#context-artifact-shell",
             "开放输入",
-            "粘贴材料和问题，先澄清，再生成上下文预览。",
+            "只在需要表单化时使用；日常入口仍是当前对话。",
         ),
         (
             "#usage-guide",
             "使用手册",
-            "单页工作台：先看状态，再录入，再回看。",
+            "单页工作台：看结果、确认、回看。",
         ),
         (
             "#diagnosis-title",
