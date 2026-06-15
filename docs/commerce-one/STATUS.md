@@ -2,11 +2,13 @@
 
 ## 当前状态
 
-当前节点：`Clarification Gate 显式恢复完成`
+当前节点：`Context-to-Artifact Web Shell 完成`
 
-上一节点：`Case Unit Archive 完成`
+上一节点：`Clarification Gate 显式恢复完成`
 
 整体 MVP 进度：`100%`
+
+Context-to-Artifact vNext 进度：`97%`
 
 进度按能力域加权，不按提交数计算：
 
@@ -20,7 +22,7 @@
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 155 passed
+# 158 passed
 ```
 
 ## vNext 当前方向
@@ -39,6 +41,7 @@ vNext 已完成节点：
 - 节点 44b：Clarification Gate 显式恢复。
 - 节点 45：Canonical Artifact Wrapper。
 - 节点 46：Confirmation + Case Unit Archive。
+- 节点 47：Context-to-Artifact Web Shell。
 
 ## 已完成
 

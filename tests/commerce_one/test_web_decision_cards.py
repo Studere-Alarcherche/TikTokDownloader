@@ -1129,6 +1129,65 @@ def test_home_page_renders_structured_diagnosis_form(tmp_path):
     assert 'name="has_competitor_evidence"' in response.text
 
 
+def test_home_page_renders_context_to_artifact_shell(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+
+    with connect(db_path) as conn:
+        initialize_schema(conn)
+
+    response = TestClient(create_app(db_path)).get("/")
+
+    assert response.status_code == 200
+    assert 'id="context-artifact-shell"' in response.text
+    assert 'method="post" action="/context-packets"' in response.text
+    assert 'name="material_text"' in response.text
+    assert 'name="question"' in response.text
+    assert "开放输入" in response.text
+    assert "澄清问题" in response.text
+    assert "规范成品" in response.text
+    assert "确认沉淀" in response.text
+
+
+def test_post_context_packet_preview_renders_draft_artifact(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    client = TestClient(create_app(db_path))
+
+    response = client.post(
+        "/context-packets",
+        data={
+            "material_text": "近3天曝光下降，点击率稳定，转化率下降。",
+            "question": "这条链接要不要继续烧？",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Material Card" in response.text
+    assert "MAT-WEB-001" in response.text
+    assert "判断这条链接当前是否可以继续投入。" in response.text
+    assert "decision_card_json" in response.text
+    assert "draft" in response.text
+    assert "canonical JSON/YAML 先于 HTML/PPT/OpenDesign" in response.text
+
+
+def test_post_context_packet_preview_blocks_vague_question(tmp_path):
+    db_path = tmp_path / "commerce-one.sqlite3"
+    client = TestClient(create_app(db_path))
+
+    response = client.post(
+        "/context-packets",
+        data={
+            "material_text": "后台截图里订单下降。",
+            "question": "帮我看看",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "需要先澄清" in response.text
+    assert "你要判断的是哪条链接、哪个 SKU 或哪个店铺？" in response.text
+    assert "artifact_generation_before_clarification" in response.text
+    assert "未生成规范成品" in response.text
+
+
 def test_post_structured_diagnosis_creates_decision_card(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     knowledge_root = tmp_path / "知识库"

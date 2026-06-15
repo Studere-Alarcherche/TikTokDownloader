@@ -11,7 +11,10 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from commerce_one.artifacts.decision_card_adapter import decision_card_to_artifact
+from commerce_one.context_packets.builder import build_context_packet
 from commerce_one.core.db import connect, initialize_schema
+from commerce_one.intake.material_card import compile_text_material
 from commerce_one.judgment.decision_card import (
     DecisionCardInput,
     build_decision_card,
@@ -59,8 +62,7 @@ def create_app(
     app.state.db_path = Path(db_path)
     app.state.knowledge_root = Path(knowledge_root) if knowledge_root else None
 
-    @app.get("/", response_class=HTMLResponse)
-    def home() -> str:
+    def _home_page(context_preview: dict[str, Any] | None = None) -> str:
         with connect(app.state.db_path) as conn:
             initialize_schema(conn)
             knowledge_health = _sync_knowledge_health(
@@ -118,7 +120,17 @@ def create_app(
             rule_effect_report=rule_effect_report,
             rule_revision_candidates=rule_revision_candidates,
             knowledge_run_history=knowledge_run_history,
+            context_preview=context_preview,
         )
+
+    @app.get("/", response_class=HTMLResponse)
+    def home() -> str:
+        return _home_page()
+
+    @app.post("/context-packets", response_class=HTMLResponse)
+    async def preview_context_packet(request: Request) -> str:
+        form = parse_qs((await request.body()).decode("utf-8"))
+        return _home_page(_build_context_preview(form))
 
     @app.get("/knowledge/search")
     def knowledge_search(q: str, limit: int = 8) -> dict[str, object]:
@@ -505,6 +517,7 @@ def render_decision_cards_page(
     rule_effect_report: list[Any] | None = None,
     rule_revision_candidates: list[Any] | None = None,
     knowledge_run_history: list[Any] | None = None,
+    context_preview: dict[str, Any] | None = None,
 ) -> str:
     knowledge_counts = knowledge_counts or {}
     knowledge_health = knowledge_health or {}
@@ -527,6 +540,7 @@ def render_decision_cards_page(
     operating_entry = _render_operating_entry(knowledge_health, cards)
     feature_entry = _render_feature_entry(cards)
     usage_guide = _render_usage_guide()
+    context_shell = _render_context_artifact_shell(context_preview)
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -805,6 +819,90 @@ def render_decision_cards_page(
       margin: 0;
       border-top: 1px solid var(--line);
       padding-top: 10px;
+    }}
+    .context-shell {{
+      display: grid;
+      gap: 16px;
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--panel);
+      padding: 18px 20px;
+    }}
+    .context-form {{
+      display: grid;
+      gap: 12px;
+    }}
+    .context-form-grid {{
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: 12px;
+    }}
+    .context-flow {{
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      border: 1px solid var(--line);
+      background: var(--line);
+      overflow: hidden;
+    }}
+    .context-flow-cell {{
+      min-width: 0;
+      padding: 12px;
+      background: var(--panel-subtle);
+    }}
+    .context-flow-label {{
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+    }}
+    .context-flow-value {{
+      display: block;
+      margin-top: 3px;
+      color: var(--text);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }}
+    .context-preview {{
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      border: 1px solid var(--line);
+      background: var(--line);
+      overflow: hidden;
+    }}
+    .context-preview-cell {{
+      min-width: 0;
+      padding: 12px;
+      background: var(--panel);
+    }}
+    .context-preview-cell.blocked {{
+      background: var(--risk-bg);
+    }}
+    .status-badge {{
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      min-height: 24px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 10px;
+      color: var(--muted);
+      background: var(--panel-subtle);
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 600;
+    }}
+    .status-badge.ok {{
+      color: var(--signal);
+      border-color: #b8dfc8;
+      background: var(--signal-bg);
+    }}
+    .status-badge.blocked {{
+      color: var(--risk);
+      border-color: #e8b7b1;
+      background: var(--risk-bg);
     }}
     .usage-step-no {{
       color: var(--signal);
@@ -1382,7 +1480,10 @@ def render_decision_cards_page(
         grid-template-columns: 1fr 1fr;
       }}
       .feature-entry,
-      .usage-steps {{
+      .usage-steps,
+      .context-form-grid,
+      .context-flow,
+      .context-preview {{
         grid-template-columns: 1fr 1fr;
       }}
       .health-cell {{
@@ -1468,7 +1569,10 @@ def render_decision_cards_page(
         grid-template-columns: 1fr;
       }}
       .feature-entry,
-      .usage-steps {{
+      .usage-steps,
+      .context-form-grid,
+      .context-flow,
+      .context-preview {{
         grid-template-columns: 1fr;
       }}
       .identity-grid,
@@ -1516,6 +1620,7 @@ def render_decision_cards_page(
     {operating_entry}
     {feature_entry}
     {usage_guide}
+    {context_shell}
     {_render_intake_form()}
     {daily_status}
     <section id="decision-cards" class="cards" aria-label="经营判断结果">
@@ -1672,6 +1777,141 @@ def _render_acceptance_ledger(health: dict[str, object]) -> str:
   <summary>保留案例明细 <span class="section-note">{len(rows)} 条</span></summary>
   <div class="acceptance-list">{"".join(rows)}</div>
 </details>"""
+
+
+def _build_context_preview(form: dict[str, list[str]]) -> dict[str, Any]:
+    material_text = _form_value(form, "material_text")
+    question = _form_value(form, "question")
+    source_text = material_text or question
+    material_cards = (
+        [compile_text_material(source_text, material_id="MAT-WEB-001")]
+        if source_text
+        else []
+    )
+    packet = build_context_packet(
+        question,
+        material_cards=material_cards,
+        packet_id="CTX-WEB-001",
+    )
+    artifact = None
+    clarification = packet.clarification
+    if not clarification.get("is_blocked"):
+        artifact = decision_card_to_artifact(
+            {
+                "refined_problem": packet.refined_problem,
+                "question_type": packet.question_type,
+                "missing_evidence": packet.missing_evidence,
+                "routing": packet.routing,
+                "status": "preview_only",
+            },
+            packet_id=packet.packet_id,
+            source_refs=list(packet.trace.get("source_refs") or []),
+            artifact_id="ART-WEB-001",
+        ).as_dict()
+    return {
+        "material_cards": [card.as_dict() for card in material_cards],
+        "context_packet": packet.as_dict(),
+        "artifact": artifact,
+    }
+
+
+def _render_context_artifact_shell(context_preview: dict[str, Any] | None) -> str:
+    preview_html = (
+        _render_context_preview(context_preview)
+        if context_preview
+        else _render_context_empty_preview()
+    )
+    return f"""<section id="context-artifact-shell" class="context-shell" aria-labelledby="context-artifact-title">
+  <div class="section-heading">
+    <h2 id="context-artifact-title">开放输入</h2>
+    <span class="section-note">canonical JSON/YAML 先于 HTML/PPT/OpenDesign</span>
+  </div>
+  <form class="context-form" method="post" action="/context-packets">
+    <div class="context-form-grid">
+      <label>材料
+        <textarea name="material_text" placeholder="粘贴表格摘要、截图文字、复盘备注或临时材料"></textarea>
+      </label>
+      <label>问题
+        <textarea name="question" placeholder="例如：这条链接要不要继续烧？"></textarea>
+      </label>
+    </div>
+    <div class="check-row">
+      <button type="submit">生成上下文预览</button>
+      <span class="section-note">预览不写入知识库；确认后才进入 Case Unit。</span>
+    </div>
+  </form>
+  <div class="context-flow" aria-label="Context-to-Artifact 编译轨">
+    {_context_flow_cell("01", "开放输入", "材料先进入 Material Card")}
+    {_context_flow_cell("02", "澄清问题", "阻塞时最多 3 个提示")}
+    {_context_flow_cell("03", "规范成品", "先生成 canonical artifact")}
+    {_context_flow_cell("04", "确认沉淀", "确认后进入 Case Unit")}
+  </div>
+  {preview_html}
+</section>"""
+
+
+def _context_flow_cell(step: str, title: str, value: str) -> str:
+    return f"""<div class="context-flow-cell">
+  <span class="context-flow-label mono">{escape(step)} · {escape(title)}</span>
+  <strong class="context-flow-value">{escape(value)}</strong>
+</div>"""
+
+
+def _render_context_empty_preview() -> str:
+    return """<div class="context-preview" aria-label="上下文预览">
+  <div class="context-preview-cell">
+    <span class="label">Material Card</span>
+    <span class="value">等待输入材料</span>
+  </div>
+  <div class="context-preview-cell">
+    <span class="label">Clarification Gate</span>
+    <span class="value">等待问题</span>
+  </div>
+  <div class="context-preview-cell">
+    <span class="label">Canonical Artifact</span>
+    <span class="value">未生成规范成品</span>
+  </div>
+</div>"""
+
+
+def _render_context_preview(context_preview: dict[str, Any]) -> str:
+    packet = context_preview.get("context_packet") or {}
+    artifact = context_preview.get("artifact")
+    material_cards = context_preview.get("material_cards") or []
+    first_material = material_cards[0] if material_cards else {}
+    clarification = packet.get("clarification") or {}
+    blocked = bool(clarification.get("is_blocked"))
+    prompts = clarification.get("prompts") or []
+    missing = packet.get("missing_evidence") or []
+    if isinstance(artifact, dict):
+        artifact_text = (
+            f"{escape(str(artifact.get('artifact_type')))} · "
+            f"{escape(str(artifact.get('status')))}"
+        )
+    else:
+        artifact_text = "未生成规范成品"
+    prompt_html = _list(prompts) if prompts else ""
+    missing_html = _list(missing) if missing else ""
+    forbidden = packet.get("governance", {}).get("forbidden_outputs", [])
+    return f"""<div class="context-preview" aria-label="上下文预览">
+  <div class="context-preview-cell">
+    <span class="label">Material Card</span>
+    <span class="value mono">{escape(str(first_material.get("material_id", "无材料")))}</span>
+    <span class="basis-meta">{escape(str(first_material.get("material_type", "")))}</span>
+  </div>
+  <div class="context-preview-cell{" blocked" if blocked else ""}">
+    <span class="label">Clarification Gate</span>
+    <span class="status-badge {"blocked" if blocked else "ok"}">{"需要先澄清" if blocked else "可继续"}</span>
+    <div class="value">{escape(str(packet.get("refined_problem") or "等待问题"))}</div>
+    {prompt_html}
+    {missing_html}
+  </div>
+  <div class="context-preview-cell">
+    <span class="label">Canonical Artifact</span>
+    <span class="value mono">{artifact_text}</span>
+    <span class="basis-meta">{escape(", ".join(str(item) for item in forbidden))}</span>
+  </div>
+</div>"""
 
 
 def _render_intake_form() -> str:
