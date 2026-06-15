@@ -4,15 +4,18 @@
 
 ## 阅读顺序
 
-1. `PROJECT.md`：最终目标、不可偏移原则、当前施工边界。
-2. `WHY.md`：为什么做、优势在哪里、为什么不是普通数据 App。
-3. `PRD.md`：产品需求和用户工作流。
-4. `JUDGMENT_LAYER.md`：判断层结构和输出边界。
-5. `EPIC-mvp1.md`：当前阶段的大地图。
-6. `STATUS.md`：当前进度、阻塞、下一步。
-7. `DECISIONS.md`：关键决策记录。
-8. `SKILLS.md`：已安装/采用的技能和什么时候用。
-9. `tasks/`：每个工程节点的任务卡。
+1. `VNEXT_BUILD_SNAPSHOT.md`：当前工程成果、入口、事实源和后续路线。
+2. `STATUS.md`：当前进度、阻塞、下一步。
+3. `DAILY_RUNBOOK.md`：每天怎么用工作台。
+4. `PROJECT.md`：最终目标、不可偏移原则、当前施工边界。
+5. `WHY.md`：为什么做、优势在哪里、为什么不是普通数据 App。
+6. `PRD.md`：产品需求和用户工作流。
+7. `JUDGMENT_LAYER.md`：判断层结构和输出边界。
+8. `CONTEXT_TO_ARTIFACT_VNEXT.md`：vNext 的核心契约。
+9. `EPIC-mvp1.md`：当前阶段的大地图。
+10. `DECISIONS.md`：关键决策记录。
+11. `SKILLS.md`：已安装/采用的技能和什么时候用。
+12. `tasks/`：每个工程节点的任务卡。
 
 ## 工作原则
 

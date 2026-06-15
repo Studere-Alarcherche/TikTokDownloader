@@ -2,13 +2,13 @@
 
 ## 当前状态
 
-当前节点：`Case Unit Governance Queue 完成`
+当前节点：`Context-to-Artifact vNext Build Snapshot 完成`
 
-上一节点：`Case Unit Web Confirmation 完成`
+上一节点：`Case Unit Governance Queue 完成`
 
 整体 MVP 进度：`100%`
 
-Context-to-Artifact vNext 进度：`99%`
+Context-to-Artifact vNext 进度：`100%`
 
 进度按能力域加权，不按提交数计算：
 
@@ -22,7 +22,7 @@ Context-to-Artifact vNext 进度：`99%`
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 165 passed
+# 166 passed
 ```
 
 ## vNext 当前方向
@@ -44,6 +44,7 @@ vNext 已完成节点：
 - 节点 47：Context-to-Artifact Web Shell。
 - 节点 48：Case Unit Web Confirmation。
 - 节点 49：Case Unit Governance Queue。
+- 节点 50：vNext Build Snapshot。
 
 ## 已完成
 
