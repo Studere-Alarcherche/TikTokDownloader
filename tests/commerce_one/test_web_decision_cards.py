@@ -190,6 +190,58 @@ def test_home_page_empty_state_guides_first_diagnosis(tmp_path):
     assert "暂无 decision cards" not in response.text
 
 
+def test_home_page_renders_mvp_operating_entry(tmp_path):
+    page = render_decision_cards_page(
+        [],
+        knowledge_health={
+            "status": "active",
+            "acceptance_passed": True,
+            "acceptance_passed_count": 5,
+            "acceptance_total_count": 5,
+        },
+    )
+
+    assert "MVP 就绪" in page
+    assert "当前入口" in page
+    assert "1 录入链接现象" in page
+    assert "2 只执行一个主动作" in page
+    assert "3 48 小时后回看" in page
+    assert "下一步：积累真实回看样本" in page
+
+
+def test_home_page_operating_entry_prioritizes_pending_reviews(tmp_path):
+    card = build_decision_card(
+        DecisionCardInput(
+            target_id="target",
+            own_link_id="link",
+            problem_type="structured_diagnosis",
+            judgment="当前先补证据。",
+            evidence=[],
+            gaps=[],
+            proposed_actions=[],
+            rule_context=RuleGuardInput(
+                has_profit=False,
+                has_sku_mix=False,
+                has_recent_actions=True,
+            ),
+            knowledge_cards=[],
+            review_after_hours=48,
+        )
+    )
+
+    page = render_decision_cards_page(
+        [card.as_dict()],
+        knowledge_health={
+            "status": "active",
+            "acceptance_passed": True,
+            "acceptance_passed_count": 5,
+            "acceptance_total_count": 5,
+        },
+    )
+
+    assert "下一步：优先回看 1 张待回看" in page
+
+
 def test_home_page_summarizes_pending_and_reviewed_decision_cards(tmp_path):
     db_path = tmp_path / "commerce-one.sqlite3"
     pending_card = build_decision_card(

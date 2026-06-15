@@ -524,6 +524,7 @@ def render_decision_cards_page(
         knowledge_counts,
     )
     acceptance_ledger = _render_acceptance_ledger(knowledge_health)
+    operating_entry = _render_operating_entry(knowledge_health, cards)
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -702,6 +703,41 @@ def render_decision_cards_page(
     }}
     .acceptance-status.not-run {{
       color: var(--muted);
+    }}
+    .operating-entry {{
+      display: grid;
+      grid-template-columns: minmax(180px, .9fr) repeat(3, minmax(0, 1fr)) minmax(220px, 1.1fr);
+      gap: 1px;
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--line);
+      overflow: hidden;
+    }}
+    .operating-cell {{
+      min-width: 0;
+      padding: 12px 14px;
+      background: var(--panel);
+    }}
+    .operating-label {{
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+    }}
+    .operating-value {{
+      display: block;
+      margin-top: 2px;
+      color: var(--text);
+      font-weight: 600;
+      line-height: 22px;
+      overflow-wrap: anywhere;
+    }}
+    .operating-value.ok {{
+      color: var(--signal);
+    }}
+    .operating-value.failed {{
+      color: var(--risk);
     }}
     .intake {{
       display: grid;
@@ -1271,6 +1307,9 @@ def render_decision_cards_page(
       .knowledge-health {{
         grid-template-columns: 1fr 1fr;
       }}
+      .operating-entry {{
+        grid-template-columns: 1fr 1fr;
+      }}
       .health-cell {{
         border-bottom: 1px solid var(--line);
       }}
@@ -1350,6 +1389,9 @@ def render_decision_cards_page(
       .daily-strip {{
         grid-template-columns: 1fr;
       }}
+      .operating-entry {{
+        grid-template-columns: 1fr;
+      }}
       .identity-grid,
       .metrics-grid {{
         grid-template-columns: 1fr;
@@ -1392,6 +1434,7 @@ def render_decision_cards_page(
     </header>
     {knowledge_strip}
     {acceptance_ledger}
+    {operating_entry}
     {_render_intake_form()}
     {daily_status}
     <section class="cards" aria-label="经营判断结果">
@@ -1975,6 +2018,46 @@ def _form_value(form: dict[str, list[str]], key: str, default: str = "") -> str:
         return default
     value = values[0].strip()
     return value if value else default
+
+
+def _render_operating_entry(
+    knowledge_health: dict[str, object],
+    cards: list[dict[str, Any]],
+) -> str:
+    acceptance_total = int(knowledge_health.get("acceptance_total_count") or 0)
+    acceptance_passed = bool(knowledge_health.get("acceptance_passed"))
+    status = str(knowledge_health.get("status") or "not_connected")
+    ready = status == "active" and (acceptance_passed or acceptance_total == 0)
+    ready_text = "MVP 就绪" if ready else "MVP 未就绪"
+    ready_class = "ok" if ready else "failed"
+    pending_count = sum(
+        1 for card in cards if not isinstance(card.get("latest_review"), dict)
+    )
+    next_step = (
+        f"下一步：优先回看 {pending_count} 张待回看"
+        if pending_count
+        else "下一步：积累真实回看样本"
+    )
+    cells = (
+        ("当前入口", ready_text, ready_class),
+        ("1", "1 录入链接现象", ""),
+        ("2", "2 只执行一个主动作", ""),
+        ("3", "3 48 小时后回看", ""),
+        ("下一步", next_step, ""),
+    )
+    rendered_cells = []
+    for label, value, value_class in cells:
+        rendered_cells.append(
+            f"""<div class="operating-cell">
+  <span class="operating-label">{escape(label)}</span>
+  <strong class="operating-value {value_class}">{escape(value)}</strong>
+</div>"""
+        )
+    return (
+        '<section class="operating-entry" aria-label="MVP 日常运行入口">'
+        + "".join(rendered_cells)
+        + "</section>"
+    )
 
 
 def _render_daily_status(cards: list[dict[str, Any]]) -> str:
