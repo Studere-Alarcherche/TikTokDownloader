@@ -209,6 +209,39 @@ def test_home_page_renders_mvp_operating_entry(tmp_path):
     assert "下一步：积累真实回看样本" in page
 
 
+def test_home_page_separates_single_page_features_at_entry(tmp_path):
+    page = render_decision_cards_page(
+        [],
+        knowledge_health={
+            "status": "active",
+            "acceptance_passed": True,
+            "acceptance_passed_count": 5,
+            "acceptance_total_count": 5,
+        },
+    )
+
+    assert "单页工作台" in page
+    assert "使用手册" in page
+    assert "快速诊断" in page
+    assert "回看队列" in page
+    assert "治理复盘" in page
+    assert 'href="#usage-guide"' in page
+    assert 'href="#diagnosis-title"' in page
+    assert 'href="#decision-cards"' in page
+    assert 'href="#governance-title"' in page
+
+
+def test_home_page_renders_compact_usage_manual(tmp_path):
+    page = render_decision_cards_page([])
+
+    assert 'id="usage-guide"' in page
+    assert "怎么使用" in page
+    assert "先看知识状态" in page
+    assert "录入当前链接现象" in page
+    assert "只执行一个主动作" in page
+    assert "48 小时后记录回看" in page
+
+
 def test_home_page_operating_entry_prioritizes_pending_reviews(tmp_path):
     card = build_decision_card(
         DecisionCardInput(

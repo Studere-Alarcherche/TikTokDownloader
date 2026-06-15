@@ -525,6 +525,8 @@ def render_decision_cards_page(
     )
     acceptance_ledger = _render_acceptance_ledger(knowledge_health)
     operating_entry = _render_operating_entry(knowledge_health, cards)
+    feature_entry = _render_feature_entry(cards)
+    usage_guide = _render_usage_guide()
 
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -738,6 +740,75 @@ def render_decision_cards_page(
     }}
     .operating-value.failed {{
       color: var(--risk);
+    }}
+    .feature-entry {{
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--line);
+      overflow: hidden;
+    }}
+    .feature-link {{
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+      padding: 14px;
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+    }}
+    .feature-link:hover {{
+      background: var(--panel-subtle);
+    }}
+    .feature-title {{
+      display: block;
+      font-size: 14px;
+      line-height: 22px;
+      font-weight: 600;
+    }}
+    .feature-meta {{
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+      overflow-wrap: anywhere;
+    }}
+    .usage-guide {{
+      display: grid;
+      gap: 14px;
+      margin-bottom: 24px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--panel);
+      padding: 18px 20px;
+    }}
+    .usage-guide h2 {{
+      margin: 0;
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 600;
+    }}
+    .usage-steps {{
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }}
+    .usage-steps li {{
+      display: grid;
+      gap: 4px;
+      margin: 0;
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }}
+    .usage-step-no {{
+      color: var(--signal);
+      font-weight: 600;
     }}
     .intake {{
       display: grid;
@@ -1310,6 +1381,10 @@ def render_decision_cards_page(
       .operating-entry {{
         grid-template-columns: 1fr 1fr;
       }}
+      .feature-entry,
+      .usage-steps {{
+        grid-template-columns: 1fr 1fr;
+      }}
       .health-cell {{
         border-bottom: 1px solid var(--line);
       }}
@@ -1392,6 +1467,10 @@ def render_decision_cards_page(
       .operating-entry {{
         grid-template-columns: 1fr;
       }}
+      .feature-entry,
+      .usage-steps {{
+        grid-template-columns: 1fr;
+      }}
       .identity-grid,
       .metrics-grid {{
         grid-template-columns: 1fr;
@@ -1435,9 +1514,11 @@ def render_decision_cards_page(
     {knowledge_strip}
     {acceptance_ledger}
     {operating_entry}
+    {feature_entry}
+    {usage_guide}
     {_render_intake_form()}
     {daily_status}
-    <section class="cards" aria-label="经营判断结果">
+    <section id="decision-cards" class="cards" aria-label="经营判断结果">
       {body}
     </section>
     {
@@ -2058,6 +2139,74 @@ def _render_operating_entry(
         + "".join(rendered_cells)
         + "</section>"
     )
+
+
+def _render_feature_entry(cards: list[dict[str, Any]]) -> str:
+    pending_count = sum(
+        1 for card in cards if not isinstance(card.get("latest_review"), dict)
+    )
+    items = (
+        (
+            "#usage-guide",
+            "使用手册",
+            "单页工作台：先看状态，再录入，再回看。",
+        ),
+        (
+            "#diagnosis-title",
+            "快速诊断",
+            "录入链接现象和关键指标，生成判断卡。",
+        ),
+        (
+            "#decision-cards",
+            "回看队列",
+            f"待回看 {pending_count} 张，记录动作后的结果。",
+        ),
+        (
+            "#governance-title",
+            "治理复盘",
+            "查看规则、知识来源和版本历史。",
+        ),
+    )
+    links = []
+    for href, title, meta in items:
+        links.append(
+            f"""<a class="feature-link" href="{escape(href)}">
+  <span class="feature-title">{escape(title)}</span>
+  <span class="feature-meta">{escape(meta)}</span>
+</a>"""
+        )
+    return (
+        '<nav class="feature-entry" aria-label="功能入口">' + "".join(links) + "</nav>"
+    )
+
+
+def _render_usage_guide() -> str:
+    steps = (
+        ("01", "先看知识状态", "确认知识库已连接，并且保留案例验收通过。"),
+        ("02", "录入当前链接现象", "只写当前最关键的指标变化、竞品变化和最近动作。"),
+        ("03", "只执行一个主动作", "先读判断、动作、禁止和回看；证据不足时先补证据。"),
+        (
+            "04",
+            "48 小时后记录回看",
+            "填写改善、无变化、恶化或无法判断，并写入观察指标。",
+        ),
+    )
+    items = []
+    for step_no, title, text in steps:
+        items.append(
+            f"""<li>
+  <span class="usage-step-no mono">{escape(step_no)}</span>
+  <strong>{escape(title)}</strong>
+  <span class="feature-meta">{escape(text)}</span>
+</li>"""
+        )
+    return f"""<section id="usage-guide" class="usage-guide" aria-labelledby="usage-guide-title">
+  <div class="section-heading">
+    <h2 id="usage-guide-title">怎么使用</h2>
+    <span class="section-note">一个页面，四个入口；所有判断都能回看</span>
+  </div>
+  <ol class="usage-steps">{"".join(items)}</ol>
+</section>"""
 
 
 def _render_daily_status(cards: list[dict[str, Any]]) -> str:
