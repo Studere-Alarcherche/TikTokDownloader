@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-当前节点：`Context-to-Artifact vNext 契约冻结中`
+当前节点：`Canonical Artifact 包装层完成`
 
-上一节点：`入口重排与内联手册完成`
+上一节点：`Context Packet Builder 完成`
 
 整体 MVP 进度：`100%`
 
@@ -20,7 +20,7 @@
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 129 passed
+# 147 passed
 ```
 
 ## vNext 当前方向
@@ -29,6 +29,14 @@ uv run pytest tests/commerce_one -q
 - 重做开放输入前段：Material Card、Context Packet、Canonical Artifact、Confirmation、Case Unit。
 - 前端只作为 interaction shell；canonical JSON/YAML 先于 HTML/PPT/OpenDesign 渲染。
 - 未确认输出不得进入正式知识库，原始材料不可变，每个 artifact 必须带 `source_refs`。
+
+vNext 已完成节点：
+
+- 节点 41：Context-to-Artifact vNext 契约冻结。
+- 节点 42：File Governance Guard。
+- 节点 43：Material Card Compiler。
+- 节点 44：Context Packet Builder。
+- 节点 45：Canonical Artifact Wrapper。
 
 ## 已完成
 
