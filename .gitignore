@@ -8,4 +8,13 @@ __pycache__/
 /data/*.sqlite3
 /data/*.sqlite3-shm
 /data/*.sqlite3-wal
+/data/materials/00_inbox/**
+/data/materials/10_processing/**
+/data/materials/20_confirmed/**
+/data/materials/90_archive/**
+!/data/materials/00_inbox/.gitkeep
+!/data/materials/10_processing/.gitkeep
+!/data/materials/20_confirmed/.gitkeep
+!/data/materials/90_archive/.gitkeep
+!/data/materials/README.md
 !/.github/
