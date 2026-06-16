@@ -30,6 +30,8 @@ Chat Material
 - 节点 49：Case Unit Governance Queue。
 - 节点 50：vNext Build Snapshot。
 - 节点 51：Chat-first Intake Protocol。
+- 节点 52：Chat-first Workbench Shell。
+- 节点 53：Clean Workbench Empty State。
 
 ## 入口
 
@@ -67,6 +69,28 @@ SQLite 是事实源。HTML、OpenDesign、Markdown 和页面卡片都只是投�
 7. Case Unit 候选可被标记为暂缓、已复盘或知识候选。
 8. Case Unit 不自动进入正式知识库。
 
+## 工作台初始态
+
+工作台是投影层，不是事实源，也不是让用户套分类的后台。
+
+干净初始态只显示：
+
+1. `等待材料`。
+2. `把材料丢进来`。
+3. 对话交接：你给真实语境，AI 澄清并压缩，人工确认后沉淀。
+4. 使用办法。
+5. 必要输入框。
+
+没有真实输入时，不显示：
+
+- 行动卡。
+- 已回看 / 待回看 0。
+- 空治理表。
+- 空知识版本历史。
+- 演示案例或预备案例。
+
+只有出现真实行动卡、Case Unit 或规则候选后，才显示回看与治理。
+
 ## 禁止项
 
 - 不做平台自动化。
@@ -88,7 +112,7 @@ uv run pytest tests/commerce_one -q
 当前验收目标：
 
 - 全量测试通过。
-- 工作台能显示开放输入、快速诊断、回看队列和治理复盘。
+- 工作台空首页只显示流程和使用办法，不显示假案例或空治理。
 - 清晰问题可以确认进入 Case Unit。
 - 模糊问题不能绕过澄清门。
 - Case Unit 候选只进入治理队列，不写入 `knowledge_documents`。

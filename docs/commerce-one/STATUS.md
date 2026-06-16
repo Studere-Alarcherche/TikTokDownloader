@@ -2,9 +2,9 @@
 
 ## 当前状态
 
-当前节点：`Chat-first Intake Protocol 完成`
+当前节点：`Clean Workbench Empty State 完成`
 
-上一节点：`Context-to-Artifact vNext Build Snapshot 完成`
+上一节点：`Chat-first Workbench Shell 完成`
 
 整体 MVP 进度：`100%`
 
@@ -22,7 +22,7 @@ Context-to-Artifact vNext 进度：`100%`
 
 ```bash
 uv run pytest tests/commerce_one -q
-# 167 passed
+# 169 passed
 ```
 
 ## vNext 当前方向
@@ -46,6 +46,8 @@ vNext 已完成节点：
 - 节点 49：Case Unit Governance Queue。
 - 节点 50：vNext Build Snapshot。
 - 节点 51：Chat-first Intake Protocol。
+- 节点 52：Chat-first Workbench Shell。
+- 节点 53：Clean Workbench Empty State。
 
 当前方向修正：
 
@@ -53,6 +55,7 @@ vNext 已完成节点：
 - AI 后台负责读取 `query-intake.yaml`、拆意图、路由 skill、套 guard、生成成品、归档候选。
 - 前端只保留薄壳：状态、投影、待确认、待回看和治理队列。
 - 给用户看的输出优先采用 PPT式成品，而不是长网页。
+- 工作台空首页只提示流程和使用办法；没有真实输入时不显示行动卡、回看队列、空治理表或演示案例。
 
 ## 已完成
 
@@ -274,12 +277,24 @@ vNext 已完成节点：
   - 页面内新增“怎么使用”区块，直接说明先看知识状态、录入链接现象、只执行一个主动作、48 小时后回看。
   - `docs/commerce-one/DAILY_RUNBOOK.md` 增加单页工作台说明和页面区域说明。
   - 该节点只优化入口和交互组织，不新增判断逻辑。
+- Chat-first 工作台外壳：
+  - 首页第一屏改为“把材料丢进来”，明确对话是总入口，网页只是展示板。
+  - OpenDesign 只作为渲染和视觉参考，不参与判断逻辑。
+  - 入口从复杂功能卡收敛为流程投影：材料、澄清、PPT式结果、人工确认。
+  - `/context-packets` 直接回到首页开放输入锚点。
+- 干净初始态：
+  - 清零本地预备态：行动卡、回看、Case Unit 和处理备注。
+  - 无真实输入时，页面顶部显示“等待材料”。
+  - 无真实输入时，不渲染“当前判断”、最近判断 0、待回看 0、空治理表或空版本历史。
+  - 只有生成真实行动卡或治理候选后，才显示回看队列和治理复盘。
+  - 该节点减少假案例、空状态和重复规则对用户注意力的干扰。
 
 ## 下一步
 
 下一阶段建议：
 
-- 每天按“使用手册 -> 快速诊断 -> 回看队列 -> 治理复盘”使用真实链接积累回看样本。
+- 每天直接在对话里丢真实材料和问题；网页只作为流程提示、结果投影和确认入口。
+- 有真实行动卡之后，再出现回看队列；有真实候选之后，再出现治理复盘。
 - 等真实回看样本稳定后，再设计人工规则修订草案。
 - 如需比较两个知识版本，再从当前“知识版本历史”升级为差异对比视图。
 
