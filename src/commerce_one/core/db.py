@@ -2,6 +2,8 @@ from pathlib import Path
 import sqlite3
 from typing import Union
 
+from commerce_one.commerce_os.schema import initialize_commerce_os_schema
+
 
 PathLike = Union[str, Path]
 
@@ -240,6 +242,7 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    initialize_commerce_os_schema(conn)
     _migrate_knowledge_documents(conn)
     _migrate_knowledge_index_runs(conn)
     conn.commit()
